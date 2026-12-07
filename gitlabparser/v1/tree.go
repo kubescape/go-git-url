@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/kubescape/go-git-url/apis"
 	"github.com/kubescape/go-git-url/apis/gitlabapi"
 	"k8s.io/utils/strings/slices"
 )
@@ -82,7 +83,7 @@ func (gl *GitLabURL) ListFilesNamesWithExtension(filesExtensions []string) ([]st
 
 	var files []string
 	for _, path := range fileNames {
-		if gl.GetPath() != "" && !strings.HasPrefix(path, gl.GetPath()) {
+		if !apis.IsUnderPath(path, gl.GetPath()) {
 			continue
 		}
 		if slices.Contains(filesExtensions, getFileExtension(path)) {

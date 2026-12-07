@@ -41,3 +41,11 @@ func isDefaultPort(scheme, port string) bool {
 	}
 	return false
 }
+
+// IsUnderPath reports whether path is base or sits below it, matching whole path elements.
+func IsUnderPath(path, base string) bool {
+	if base == "" || path == base {
+		return true
+	}
+	return strings.HasPrefix(path, strings.TrimSuffix(base, "/")+"/")
+}

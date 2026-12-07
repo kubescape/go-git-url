@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/kubescape/go-git-url/apis"
 	"github.com/kubescape/go-git-url/apis/azureapi"
 	"k8s.io/utils/strings/slices"
 )
@@ -86,7 +87,7 @@ func (az *AzureURL) ListFilesNamesWithExtension(filesExtensions []string) ([]str
 
 	var files []string
 	for _, path := range fileNames {
-		if az.GetPath() != "" && !strings.HasPrefix(path, az.GetPath()) {
+		if !apis.IsUnderPath(path, az.GetPath()) {
 			continue
 		}
 		if slices.Contains(filesExtensions, getFileExtension(path)) {
