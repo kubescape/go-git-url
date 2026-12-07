@@ -21,16 +21,8 @@ type InnerTree struct {
 
 type Tree []InnerTree
 
-type gitlabDefaultBranchAPI []struct {
-	Name 				string 		`json:"name"`
-	Commit 				Commit 		`json:"commit"`
-	Merged 				bool 		`json:"merged"`
-	Protected 			bool 		`json:"protected"`
-	DevelopersCanPush	bool		`json:"developers_can_push"`
-	DevelopersCanMerge	bool		`json:"developers_can_merge"`
-	CanPush 			bool 		`json:"can_push"`
-	DefaultBranch 		bool 		`json:"default"`
-	WebURL 				string		`json:"web_url"`
+type gitlabProjectAPI struct {
+	DefaultBranch string `json:"default_branch"`
 }
 
 type Headers struct {
