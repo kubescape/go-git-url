@@ -113,7 +113,10 @@ func (gl *GitLabURL) Parse(fullURL string) error {
 
 	// is file or dir
 	switch splittedRepo[index] {
-	case "blob", "tree", "raw":
+	case "blob", "raw":
+		gl.isFile = true
+		index++
+	case "tree":
 		index++
 	}
 

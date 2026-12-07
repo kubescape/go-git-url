@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/kubescape/go-git-url/apis"
@@ -104,7 +105,12 @@ func APIRepoTree(host, id, branch string) string {
 func APIRaw(host, owner, repo, path string) string {
 	id := getProjectId(owner, repo)
 
-	return fmt.Sprintf("https://%s/api/v4/projects/%s/repository/files/%s/raw", host, id, path)
+	return fmt.Sprintf("https://%s/api/v4/projects/%s/repository/files/%s/raw", host, id, url.PathEscape(path))
+}
+
+// APIRawOfBranch GitLab : Get raw file from repository at a branch, tag or commit
+func APIRawOfBranch(host, owner, repo, path, branch string) string {
+	return fmt.Sprintf("%s?ref=%s", APIRaw(host, owner, repo, path), url.QueryEscape(branch))
 }
 
 // APIDefaultBranch GitLab : Branch metadata; list repo branches
