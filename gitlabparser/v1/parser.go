@@ -85,6 +85,8 @@ func (gl *GitLabURL) Parse(fullURL string) error {
 	}
 	gl.host = host
 	gl.gitLabAPI = gitlabapi.NewGitLabAPI(host)
+	// clear what an earlier Parse on this parser set
+	gl.branch, gl.path, gl.isFile = "", "", false
 
 	// in gitlab <user>/<repo> are separated from blob/tree/raw with a -
 	for i := range splittedRepo {
@@ -113,7 +115,10 @@ func (gl *GitLabURL) Parse(fullURL string) error {
 
 	// is file or dir
 	switch splittedRepo[index] {
-	case "blob", "tree", "raw":
+	case "blob", "raw":
+		gl.isFile = true
+		index++
+	case "tree":
 		index++
 	}
 
