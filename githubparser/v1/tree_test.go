@@ -42,3 +42,22 @@ func TestGetFileExtension(t *testing.T) {
 	assert.Equal(t, "json", getFileExtension("myName.json"))
 	assert.Equal(t, "", getFileExtension("myName"))
 }
+
+type siblingDirsAPI struct{ githubapi.MockGitHubAPI }
+
+func (*siblingDirsAPI) GetRepoTree(owner, repo, branch string, headers *githubapi.Headers) (*githubapi.Tree, error) {
+	tree := &githubapi.Tree{}
+	for _, path := range []string{"k8s/deploy.yaml", "k8s/sub/svc.yaml", "k8s-old/deploy.yaml", "k8sx.yaml"} {
+		tree.InnerTrees = append(tree.InnerTrees, githubapi.InnerTree{Path: path, Type: githubapi.ObjectTypeFile})
+	}
+	return tree, nil
+}
+
+func TestListFilesNamesWithExtensionSiblingDirs(t *testing.T) {
+	for _, path := range []string{"k8s", "k8s/"} {
+		gh := &GitHubURL{gitHubAPI: &siblingDirsAPI{}, host: githubapi.DEFAULT_HOST, owner: "o", repo: "r", branch: "main", path: path}
+		files, err := gh.ListFilesNamesWithExtension([]string{"yaml"})
+		assert.NoError(t, err)
+		assert.Equal(t, []string{"k8s/deploy.yaml", "k8s/sub/svc.yaml"}, files, "path %q", path)
+	}
+}
