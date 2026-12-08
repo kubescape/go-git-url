@@ -57,10 +57,14 @@ func TestDownloadAllFilesOfFileURL(t *testing.T) {
 type treeTransport struct{}
 
 func (treeTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	body := `[{"path":"docs/a.yaml","type":"blob"},{"path":"docs/b.yaml","type":"blob"}]`
+	if strings.HasSuffix(req.URL.Path, "/repository/commits") {
+		body = `[{"id":"e7d287e491b4002bc59d67ad7423d8119fc89e6c"}]`
+	}
 	return &http.Response{
 		StatusCode: http.StatusOK,
 		Status:     "200 OK",
-		Body:       io.NopCloser(strings.NewReader(`[{"path":"docs/a.yaml","type":"blob"},{"path":"docs/b.yaml","type":"blob"}]`)),
+		Body:       io.NopCloser(strings.NewReader(body)),
 		Header:     http.Header{},
 		Request:    req,
 	}, nil
