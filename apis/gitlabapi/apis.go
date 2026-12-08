@@ -35,42 +35,42 @@ func getProjectId(owner, repo string) string {
 func (gl *GitLabAPI) GetRepoTree(owner, repo, branch string, headers *Headers) (*Tree, error) {
 	id := getProjectId(owner, repo)
 
-	treeAPI := APIRepoTree(gl.host, id, branch)
-	body, err := apis.HttpGet(gl.httpClient, treeAPI, headers.ToMap())
-	if err != nil {
-		return nil, err
-	}
-
 	var tree Tree
-	if err = json.Unmarshal([]byte(body), &tree); err != nil {
-		return nil, fmt.Errorf("failed to unmarshal response body from '%s', reason: %s", treeAPI, err.Error())
+	for page := 1; ; page++ {
+		treeAPI := fmt.Sprintf("%s&page=%d", APIRepoTree(gl.host, id, branch), page)
+		body, err := apis.HttpGet(gl.httpClient, treeAPI, headers.ToMap())
+		if err != nil {
+			return nil, err
+		}
+
+		var pageTree Tree
+		if err = json.Unmarshal([]byte(body), &pageTree); err != nil {
+			return nil, fmt.Errorf("failed to unmarshal response body from '%s', reason: %s", treeAPI, err.Error())
+		}
+		tree = append(tree, pageTree...)
+		if len(pageTree) < treePageSize {
+			return &tree, nil
+		}
 	}
-
-	return &tree, nil
-
 }
 
 func (gl *GitLabAPI) GetDefaultBranchName(owner, repo string, headers *Headers) (string, error) {
 	id := getProjectId(owner, repo)
 
-	body, err := apis.HttpGet(gl.httpClient, APIMetadata(gl.host, id), headers.ToMap())
+	body, err := apis.HttpGet(gl.httpClient, APIProject(gl.host, id), headers.ToMap())
 	if err != nil {
 		return "", err
 	}
 
-	var data gitlabDefaultBranchAPI
+	var data gitlabProjectAPI
 	if err = json.Unmarshal([]byte(body), &data); err != nil {
 		return "", err
 	}
-
-	for i := range data {
-		if data[i].DefaultBranch {
-			return data[i].Name, nil
-		}
+	if data.DefaultBranch == "" {
+		return "", errors.New("unable to find default branch from the GitLab API")
 	}
 
-	errAPI := errors.New("unable to find default branch from the GitLab API")
-	return "", errAPI
+	return data.DefaultBranch, nil
 }
 
 func (gl *GitLabAPI) GetLatestCommit(owner, repo, branch string, headers *Headers) (*Commit, error) {
@@ -92,10 +92,19 @@ func (gl *GitLabAPI) GetLatestCommit(owner, repo, branch string, headers *Header
 	return &data[0], nil
 }
 
-// APIRepoTree GitLab tree api
+// treePageSize is the largest page size GitLab allows for the tree API
+const treePageSize = 100
+
+// APIRepoTree GitLab tree api, the whole tree of the branch in pages of treePageSize entries
 // API Ref: https://docs.gitlab.com/ee/api/repositories.html
 func APIRepoTree(host, id, branch string) string {
-	return fmt.Sprintf("https://%s/api/v4/projects/%s/repository/tree?ref=%s", host, id, branch)
+	return fmt.Sprintf("https://%s/api/v4/projects/%s/repository/tree?ref=%s&recursive=true&per_page=%d", host, id, branch, treePageSize)
+}
+
+// APIProject GitLab : Project metadata, includes the default branch
+// API Ref: https://docs.gitlab.com/ee/api/projects.html#get-a-single-project
+func APIProject(host, id string) string {
+	return fmt.Sprintf("https://%s/api/v4/projects/%s", host, id)
 }
 
 // APIRaw GitLab : Get raw file from repository
