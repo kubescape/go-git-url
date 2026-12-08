@@ -1,6 +1,7 @@
 package gitlabapi
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -8,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 type stubRoundTripper struct {
@@ -104,28 +106,61 @@ func TestGetDefaultBranchNameEmptyProject(t *testing.T) {
 	assert.Empty(t, branch)
 }
 
-func TestGetRepoTreeFollowsPages(t *testing.T) {
-	page := func(prefix string, n int) string {
-		entries := make([]string, n)
-		for i := range entries {
-			entries[i] = fmt.Sprintf(`{"name":"f%d","type":"blob","path":"%s/f%d"}`, i, prefix, i)
-		}
-		return "[" + strings.Join(entries, ",") + "]"
+func TestGetRepoTreeKeepsSnapshotAcrossPages(t *testing.T) {
+	const branch = "feature/a+b"
+	const commit = "e7d287e491b4002bc59d67ad7423d8119fc89e6c"
+	var original Tree
+	for i := 0; i <= treePageSize; i++ {
+		original = append(original, InnerTree{Path: fmt.Sprintf("file-%03d", i), Type: ObjectTypeFile})
 	}
+	head := original
 	gl, rt := gitLabAPIRouting(func(req *http.Request) string {
-		if req.URL.Query().Get("page") == "2" {
-			return page("docs", 1)
+		query := req.URL.Query()
+		assert.Equal(t, "Bearer token", req.Header.Get("Authorization"))
+		switch req.URL.Path {
+		case "/api/v4/projects/group/repo/repository/commits":
+			assert.Equal(t, branch, query.Get("ref_name"))
+			return `[{"id":"` + commit + `"}]`
+		case "/api/v4/projects/group/repo/repository/tree":
+			assert.Equal(t, "true", query.Get("recursive"))
+			assert.Equal(t, commit, query.Get("ref"))
+			snapshot := head
+			if query.Get("ref") == commit {
+				snapshot = original
+			}
+			var page Tree
+			switch query.Get("page") {
+			case "1":
+				page = snapshot[:treePageSize]
+				// A new path sorts ahead of all previously listed entries.
+				head = append(Tree{{Path: "added"}}, original...)
+			case "2":
+				page = snapshot[treePageSize:]
+			default:
+				t.Fatalf("unexpected page: %s", req.URL)
+			}
+			data, err := json.Marshal(page)
+			require.NoError(t, err)
+			return string(data)
+		default:
+			t.Fatalf("unexpected request: %s", req.URL)
+			return ""
 		}
-		return page("src", 100)
 	})
 
-	tree, err := gl.GetRepoTree("group", "repo", "main", &Headers{})
+	tree, err := gl.GetRepoTree("group", "repo", branch, &Headers{Token: "token"})
+	require.NoError(t, err)
+	assert.Equal(t, original.ListAllFiles(), tree.ListAllFiles())
+	assert.Len(t, rt.urls, 3, "one ref lookup and two tree pages")
+}
 
-	assert.NoError(t, err)
-	assert.Len(t, *tree, 101)
-	assert.Equal(t, "docs/f0", (*tree)[100].Path)
-	for _, u := range rt.urls {
-		assert.Contains(t, u, "recursive=true")
-		assert.Contains(t, u, "ref=main")
+func TestGetRepoTreeRequiresCommitID(t *testing.T) {
+	for _, response := range []string{`[]`, `[{}]`} {
+		gl, rt := gitLabAPIRouting(func(req *http.Request) string { return response })
+		tree, err := gl.GetRepoTree("group", "repo", "main", &Headers{})
+
+		require.Error(t, err)
+		assert.Nil(t, tree)
+		assert.Len(t, rt.urls, 1, "must stop before requesting an unpinned tree")
 	}
 }
