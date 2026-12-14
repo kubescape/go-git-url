@@ -6,10 +6,10 @@ type ObjectType string
 
 type Tree struct{}
 
-type bitbucketBranchingModel struct {
-	Development struct {
+type bitbucketRepository struct {
+	MainBranch struct {
 		Name string `json:"name"`
-	} `json:"development"`
+	} `json:"mainbranch"`
 }
 
 type Headers struct {
