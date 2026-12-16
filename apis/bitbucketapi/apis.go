@@ -100,7 +100,7 @@ func APILastCommitsOfBranch(owner, repo, branch string) string {
 		Scheme:   "https",
 		Host:     DEFAULT_HOST,
 		Path:     p,
-		RawQuery: fmt.Sprintf("include=%s", branch),
+		RawQuery: url.Values{"include": []string{branch}}.Encode(),
 	}
 	return u.String()
 }

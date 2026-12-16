@@ -3,6 +3,7 @@ package bitbucketapi
 import (
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -10,10 +11,12 @@ import (
 )
 
 type stubRoundTripper struct {
-	body string
+	body       string
+	requestURL string
 }
 
 func (s *stubRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
+	s.requestURL = req.URL.String()
 	return &http.Response{
 		StatusCode: http.StatusOK,
 		Status:     "200 OK",
@@ -46,6 +49,19 @@ func TestGetLatestCommit(t *testing.T) {
 	assert.NotNil(t, commit)
 	assert.Equal(t, "a1b2c3d4", commit.Hash)
 	assert.Equal(t, "initial commit", commit.Message)
+}
+
+func TestGetLatestCommitEncodesBranchName(t *testing.T) {
+	const branch = "release#2025&hotfix"
+	transport := &stubRoundTripper{body: `{"values":[{"hash":"a1b2c3d4"}]}`}
+	api := NewBitBucketAPI()
+	api.httpClient = &http.Client{Transport: transport}
+
+	_, _ = api.GetLatestCommit("matthyx", "ks-testing-public", branch, &Headers{})
+
+	requested, err := url.Parse(transport.requestURL)
+	assert.NoError(t, err)
+	assert.Equal(t, branch, requested.Query().Get("include"))
 }
 
 func TestGetDefaultBranchName(t *testing.T) {
