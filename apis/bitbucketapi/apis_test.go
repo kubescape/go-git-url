@@ -47,3 +47,19 @@ func TestGetLatestCommit(t *testing.T) {
 	assert.Equal(t, "a1b2c3d4", commit.Hash)
 	assert.Equal(t, "initial commit", commit.Message)
 }
+
+func TestGetDefaultBranchName(t *testing.T) {
+	body := `{"mainbranch":{"name":"master","type":"branch"},"type":"repository"}`
+
+	branch, err := bitBucketAPIReturning(body).GetDefaultBranchName("atlassian", "atlaskit-mk-2", &Headers{})
+
+	assert.NoError(t, err)
+	assert.Equal(t, "master", branch)
+}
+
+func TestGetDefaultBranchNameMissingMainBranch(t *testing.T) {
+	branch, err := bitBucketAPIReturning(`{"type":"repository"}`).GetDefaultBranchName("atlassian", "atlaskit-mk-2", &Headers{})
+
+	assert.Error(t, err)
+	assert.Empty(t, branch)
+}

@@ -31,17 +31,20 @@ func (gl *BitBucketAPI) GetRepoTree(owner, repo, branch string, headers *Headers
 }
 
 func (gl *BitBucketAPI) GetDefaultBranchName(owner, repo string, headers *Headers) (string, error) {
-	body, err := apis.HttpGet(gl.httpClient, APIBranchingModel(owner, repo), headers.ToMap())
+	body, err := apis.HttpGet(gl.httpClient, APIRepo(owner, repo), headers.ToMap())
 	if err != nil {
 		return "", err
 	}
 
-	var data bitbucketBranchingModel
+	var data bitbucketRepository
 	if err = json.Unmarshal([]byte(body), &data); err != nil {
 		return "", err
 	}
+	if data.MainBranch.Name == "" {
+		return "", fmt.Errorf("no main branch found for repository '%s/%s'", owner, repo)
+	}
 
-	return data.Development.Name, nil
+	return data.MainBranch.Name, nil
 }
 
 func (gl *BitBucketAPI) GetLatestCommit(owner, repo, branch string, headers *Headers) (*Commit, error) {
@@ -61,9 +64,23 @@ func (gl *BitBucketAPI) GetLatestCommit(owner, repo, branch string, headers *Hea
 	return &data.Values[0], nil
 }
 
+// APIRepo
+// API Ref: https://developer.atlassian.com/cloud/bitbucket/rest/api-group-repositories/#api-repositories-workspace-repo-slug-get
+// Example: https://bitbucket.org/!api/2.0/repositories/matthyx/ks-testing-public
+func APIRepo(owner, repo string) string {
+	p, _ := url.JoinPath("!api/2.0/repositories", owner, repo)
+	u := url.URL{
+		Scheme: "https",
+		Host:   DEFAULT_HOST,
+		Path:   p,
+	}
+	return u.String()
+}
+
 // APIBranchingModel
 // API Ref: https://developer.atlassian.com/cloud/bitbucket/rest/api-group-branching-model/#api-group-branching-model
 // Example: https://bitbucket.org/!api/2.0/repositories/matthyx/ks-testing-public/branching-model
+// Kept for backward compatibility.
 func APIBranchingModel(owner, repo string) string {
 	p, _ := url.JoinPath("!api/2.0/repositories", owner, repo, "branching-model")
 	u := url.URL{
