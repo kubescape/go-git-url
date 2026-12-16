@@ -77,6 +77,20 @@ func APIRepo(owner, repo string) string {
 	return u.String()
 }
 
+// APIBranchingModel
+// API Ref: https://developer.atlassian.com/cloud/bitbucket/rest/api-group-branching-model/#api-group-branching-model
+// Example: https://bitbucket.org/!api/2.0/repositories/matthyx/ks-testing-public/branching-model
+// Kept for backward compatibility.
+func APIBranchingModel(owner, repo string) string {
+	p, _ := url.JoinPath("!api/2.0/repositories", owner, repo, "branching-model")
+	u := url.URL{
+		Scheme: "https",
+		Host:   DEFAULT_HOST,
+		Path:   p,
+	}
+	return u.String()
+}
+
 // APILastCommitsOfBranch
 // API Ref: https://developer.atlassian.com/cloud/bitbucket/rest/api-group-commits/#api-repositories-workspace-repo-slug-commits-get
 // Example: https://bitbucket.org/!api/2.0/repositories/matthyx/ks-testing-public/commits/?include=master
