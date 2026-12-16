@@ -34,11 +34,19 @@ func getProjectId(owner, repo string) string {
 }
 
 func (gl *GitLabAPI) GetRepoTree(owner, repo, branch string, headers *Headers) (*Tree, error) {
-	id := getProjectId(owner, repo)
+	commit, err := gl.GetLatestCommit(owner, repo, branch, headers)
+	if err != nil {
+		return nil, err
+	}
+	if commit.ID == "" {
+		return nil, fmt.Errorf("missing commit ID for ref %q", branch)
+	}
 
+	// Keep page offsets relative to one tree even if the branch moves.
+	treeURL := APIRepoTree(gl.host, getProjectId(owner, repo), commit.ID)
 	var tree Tree
 	for page := 1; ; page++ {
-		treeAPI := fmt.Sprintf("%s&page=%d", APIRepoTree(gl.host, id, branch), page)
+		treeAPI := fmt.Sprintf("%s&page=%d", treeURL, page)
 		body, err := apis.HttpGet(gl.httpClient, treeAPI, headers.ToMap())
 		if err != nil {
 			return nil, err
@@ -77,7 +85,7 @@ func (gl *GitLabAPI) GetDefaultBranchName(owner, repo string, headers *Headers) 
 func (gl *GitLabAPI) GetLatestCommit(owner, repo, branch string, headers *Headers) (*Commit, error) {
 	id := getProjectId(owner, repo)
 
-	body, err := apis.HttpGet(gl.httpClient, APILastCommitsOfBranch(gl.host, id, branch), headers.ToMap())
+	body, err := apis.HttpGet(gl.httpClient, APILastCommitsOfBranch(gl.host, id, branch)+"&per_page=1", headers.ToMap())
 	if err != nil {
 		return nil, err
 	}
@@ -142,7 +150,7 @@ func APILastCommits(host, id string) string {
 // API Ref: https://docs.gitlab.com/ee/api/commits.html#list-repository-commits
 // Example: https://gitlab.com/api/v4/projects/nanuchi%2Fdeveloping-with-docker/repository/commits?ref_name=feature/k8s-in-hour
 func APILastCommitsOfBranch(host, id, branch string) string {
-	return fmt.Sprintf("%s?ref_name=%s", APILastCommits(host, id), branch)
+	return fmt.Sprintf("%s?ref_name=%s", APILastCommits(host, id), url.QueryEscape(branch))
 }
 
 // APILastCommitsOfPath GitLab : Last commits of specific branch & specified path
