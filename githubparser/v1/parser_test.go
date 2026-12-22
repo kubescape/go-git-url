@@ -106,6 +106,10 @@ func TestNewGitHubParserWithRawAndRefURLs(t *testing.T) {
 		// An explicit port does not change how the raw host is read
 		{"https://raw.githubusercontent.com:443/kubescape/go-git-url/raw/files/file0.json", "raw", "files/file0.json", true},
 		{"https://raw.githubusercontent.com:443/kubescape/go-git-url/master/files", "master", "files", true},
+		// A Raw link that names no file is not a file, so its tree is looked up
+		{"https://github.com/kubescape/go-git-url/raw/master", "master", "", false},
+		{"https://github.com/kubescape/go-git-url/raw/refs/heads/master", "master", "", false},
+		{"https://github.com/kubescape/go-git-url/raw", "", "", false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.url, func(t *testing.T) {

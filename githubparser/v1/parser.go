@@ -77,6 +77,7 @@ func (gh *GitHubURL) Parse(fullURL string) error {
 	}
 
 	index := 0
+	rawLink := false
 
 	splittedRepo := strings.FieldsFunc(parsedURL.Path, func(c rune) bool { return c == '/' }) // trim empty fields from returned slice
 	if len(splittedRepo) < 2 {
@@ -103,8 +104,9 @@ func (gh *GitHubURL) Parse(fullURL string) error {
 	case "raw":
 		// github.com/<owner>/<repo>/raw/<branch>/<path> serves the file itself.
 		// On raw.githubusercontent.com there is no such segment, so "raw" there is a branch.
+		// It is a file only once a path follows the branch (see below).
 		if !isRawHost {
-			gh.isFile = true
+			rawLink = true
 			index += 1
 		}
 	}
@@ -127,6 +129,9 @@ func (gh *GitHubURL) Parse(fullURL string) error {
 		return nil
 	}
 	gh.path = strings.Join(splittedRepo[index:], "/")
+	if rawLink {
+		gh.isFile = true
+	}
 
 	return nil
 }
