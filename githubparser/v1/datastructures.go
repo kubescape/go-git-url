@@ -7,6 +7,7 @@ type GitHubURL struct {
 	owner  string // repo owner
 	repo   string // repo name
 	branch string
+	ref    string // refs/heads/<branch> or refs/tags/<tag> when the URL names the full ref, otherwise empty
 	path   string
 	token  string // github token
 	isFile bool   // is the URL is pointing to a file or not

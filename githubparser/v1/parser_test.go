@@ -100,8 +100,10 @@ func TestNewGitHubParserWithRawAndRefURLs(t *testing.T) {
 		{"https://raw.githubusercontent.com/kubescape/go-git-url/refs/tags/v0.0.30/files/file0.json", "v0.0.30", "files/file0.json", true},
 		{"https://github.com/kubescape/go-git-url/blob/refs/heads/master/files/file0.json", "master", "files/file0.json", true},
 		{"https://github.com/kubescape/go-git-url/tree/refs/heads/master/files", "master", "files", false},
-		// A branch named raw or refs is still a branch
+		// A branch named raw, blob, tree or refs is still a branch
 		{"https://raw.githubusercontent.com/kubescape/go-git-url/raw/files/file0.json", "raw", "files/file0.json", true},
+		{"https://raw.githubusercontent.com/kubescape/go-git-url/blob/files/file0.json", "blob", "files/file0.json", true},
+		{"https://raw.githubusercontent.com/kubescape/go-git-url/tree/files/file0.json", "tree", "files/file0.json", true},
 		{"https://github.com/kubescape/go-git-url/tree/refs/files", "refs", "files", false},
 		// An explicit port does not change how the raw host is read
 		{"https://raw.githubusercontent.com:443/kubescape/go-git-url/raw/files/file0.json", "raw", "files/file0.json", true},
