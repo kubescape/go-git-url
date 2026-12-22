@@ -67,7 +67,12 @@ func (gh *GitHubURL) Parse(fullURL string) error {
 		return err
 	}
 
-	if parsedURL.Host == githubapi.RAW_HOST {
+	// Drop what an earlier URL left, so a reused parser describes only this one
+	gh.branch, gh.path, gh.isFile = "", "", false
+
+	// Hostname, not Host, so that a URL with an explicit port is still recognized
+	isRawHost := parsedURL.Hostname() == githubapi.RAW_HOST
+	if isRawHost {
 		gh.isFile = true
 	}
 
@@ -98,7 +103,7 @@ func (gh *GitHubURL) Parse(fullURL string) error {
 	case "raw":
 		// github.com/<owner>/<repo>/raw/<branch>/<path> serves the file itself.
 		// On raw.githubusercontent.com there is no such segment, so "raw" there is a branch.
-		if parsedURL.Host != githubapi.RAW_HOST {
+		if !isRawHost {
 			gh.isFile = true
 			index += 1
 		}

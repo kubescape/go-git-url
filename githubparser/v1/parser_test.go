@@ -103,6 +103,9 @@ func TestNewGitHubParserWithRawAndRefURLs(t *testing.T) {
 		// A branch named raw or refs is still a branch
 		{"https://raw.githubusercontent.com/kubescape/go-git-url/raw/files/file0.json", "raw", "files/file0.json", true},
 		{"https://github.com/kubescape/go-git-url/tree/refs/files", "refs", "files", false},
+		// An explicit port does not change how the raw host is read
+		{"https://raw.githubusercontent.com:443/kubescape/go-git-url/raw/files/file0.json", "raw", "files/file0.json", true},
+		{"https://raw.githubusercontent.com:443/kubescape/go-git-url/master/files", "master", "files", true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.url, func(t *testing.T) {
@@ -116,6 +119,18 @@ func TestNewGitHubParserWithRawAndRefURLs(t *testing.T) {
 			assert.Equal(t, urlA, gh.GetURL().String())
 		})
 	}
+}
+
+func TestParseReplacesEarlierURL(t *testing.T) {
+	gh, err := NewGitHubParserWithURL("https://github.com/kubescape/go-git-url/raw/master/files/file0.json")
+	assert.NoError(t, err)
+
+	assert.NoError(t, gh.Parse("https://github.com/kubescape/kubescape"))
+	assert.Equal(t, "kubescape", gh.GetOwnerName())
+	assert.Equal(t, "kubescape", gh.GetRepoName())
+	assert.Equal(t, "", gh.GetBranchName())
+	assert.Equal(t, "", gh.GetPath())
+	assert.False(t, gh.isFile)
 }
 
 func TestSetDefaultBranch(t *testing.T) {
