@@ -86,6 +86,38 @@ func TestNewGitHubParserWithURL(t *testing.T) {
 	}
 }
 
+func TestNewGitHubParserWithRawAndRefURLs(t *testing.T) {
+	tests := []struct {
+		url    string
+		branch string
+		path   string
+		isFile bool
+	}{
+		// The link behind GitHub's Raw button, before and after its redirect
+		{"https://github.com/kubescape/go-git-url/raw/refs/heads/master/files/file0.json", "master", "files/file0.json", true},
+		{"https://raw.githubusercontent.com/kubescape/go-git-url/refs/heads/master/files/file0.json", "master", "files/file0.json", true},
+		{"https://github.com/kubescape/go-git-url/raw/master/files/file0.json", "master", "files/file0.json", true},
+		{"https://raw.githubusercontent.com/kubescape/go-git-url/refs/tags/v0.0.30/files/file0.json", "v0.0.30", "files/file0.json", true},
+		{"https://github.com/kubescape/go-git-url/blob/refs/heads/master/files/file0.json", "master", "files/file0.json", true},
+		{"https://github.com/kubescape/go-git-url/tree/refs/heads/master/files", "master", "files", false},
+		// A branch named raw or refs is still a branch
+		{"https://raw.githubusercontent.com/kubescape/go-git-url/raw/files/file0.json", "raw", "files/file0.json", true},
+		{"https://github.com/kubescape/go-git-url/tree/refs/files", "refs", "files", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.url, func(t *testing.T) {
+			gh, err := NewGitHubParserWithURL(tt.url)
+			assert.NoError(t, err)
+			assert.Equal(t, "kubescape", gh.GetOwnerName())
+			assert.Equal(t, "go-git-url", gh.GetRepoName())
+			assert.Equal(t, tt.branch, gh.GetBranchName())
+			assert.Equal(t, tt.path, gh.GetPath())
+			assert.Equal(t, tt.isFile, gh.isFile)
+			assert.Equal(t, urlA, gh.GetURL().String())
+		})
+	}
+}
+
 func TestSetDefaultBranch(t *testing.T) {
 	{
 		gh, err := NewGitHubParserWithURL(urlA)

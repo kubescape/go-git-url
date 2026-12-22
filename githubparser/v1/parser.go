@@ -95,10 +95,24 @@ func (gh *GitHubURL) Parse(fullURL string) error {
 	case "tree":
 		gh.isFile = false
 		index += 1
+	case "raw":
+		// github.com/<owner>/<repo>/raw/<branch>/<path> serves the file itself.
+		// On raw.githubusercontent.com there is no such segment, so "raw" there is a branch.
+		if parsedURL.Host != githubapi.RAW_HOST {
+			gh.isFile = true
+			index += 1
+		}
 	}
 
 	if len(splittedRepo) < index+1 {
 		return nil
+	}
+
+	// GitHub's Raw button links to refs/heads/<branch>/<path>, and a tag can be
+	// written as refs/tags/<tag>. The branch or tag is the name after them.
+	if len(splittedRepo) > index+2 && splittedRepo[index] == "refs" &&
+		(splittedRepo[index+1] == "heads" || splittedRepo[index+1] == "tags") {
+		index += 2
 	}
 
 	gh.branch = splittedRepo[index]
