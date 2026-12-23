@@ -43,22 +43,45 @@ func IsHostGitHub(host string) bool {
 	return host == githubapi.DEFAULT_HOST || host == githubapi.RAW_HOST || host == githubapi.SUBDOMAIN_HOST
 }
 
-func (gh *GitHubURL) GetProvider() string   { return apis.ProviderGitHub.String() }
-func (gh *GitHubURL) GetHostName() string   { return gh.host }
-func (gh *GitHubURL) GetBranchName() string { return gh.branch }
-func (gh *GitHubURL) GetOwnerName() string  { return gh.owner }
-func (gh *GitHubURL) GetRepoName() string   { return gh.repo }
-func (gh *GitHubURL) GetPath() string       { return gh.path }
-func (gh *GitHubURL) GetToken() string      { return gh.token }
+func (gh *GitHubURL) GetProvider() string  { return apis.ProviderGitHub.String() }
+func (gh *GitHubURL) GetHostName() string  { return gh.host }
+func (gh *GitHubURL) GetOwnerName() string { return gh.owner }
+func (gh *GitHubURL) GetRepoName() string  { return gh.repo }
+func (gh *GitHubURL) GetPath() string      { return gh.path }
+func (gh *GitHubURL) GetToken() string     { return gh.token }
 func (gh *GitHubURL) GetHttpCloneURL() string {
 	return fmt.Sprintf("https://github.com/%s/%s.git", gh.GetOwnerName(), gh.GetRepoName())
 }
 
-func (gh *GitHubURL) SetOwnerName(o string)       { gh.owner = o }
-func (gh *GitHubURL) SetRepoName(r string)        { gh.repo = r }
-func (gh *GitHubURL) SetBranchName(branch string) { gh.branch = branch }
-func (gh *GitHubURL) SetPath(p string)            { gh.path = p }
-func (gh *GitHubURL) SetToken(token string)       { gh.token = token }
+// GetBranchName returns the branch, or the branch or tag that a URL such as
+// /tree/<name> names without saying which one it is. It is empty when the URL
+// names a tag by its full ref, refs/tags/<tag>. GetTag returns that tag, like in
+// the Azure DevOps parser.
+func (gh *GitHubURL) GetBranchName() string { return gh.branch }
+
+// GetTag returns the tag when the URL names it by its full ref, refs/tags/<tag>,
+// and "" for any other URL.
+func (gh *GitHubURL) GetTag() string { return gh.tag }
+
+// GetRef returns the revision to fetch from GitHub. When the URL names the full
+// ref (refs/heads/<branch> or refs/tags/<tag>), that ref is returned, so that a
+// branch and a tag with the same name are told apart. Otherwise it is the name
+// GetBranchName returns.
+func (gh *GitHubURL) GetRef() string {
+	if gh.ref != "" {
+		return gh.ref
+	}
+	return gh.branch
+}
+
+func (gh *GitHubURL) SetOwnerName(o string) { gh.owner = o }
+func (gh *GitHubURL) SetRepoName(r string)  { gh.repo = r }
+func (gh *GitHubURL) SetBranchName(branch string) {
+	gh.branch = branch
+	gh.tag, gh.ref = "", "" // the name set here is not qualified
+}
+func (gh *GitHubURL) SetPath(p string)      { gh.path = p }
+func (gh *GitHubURL) SetToken(token string) { gh.token = token }
 
 // Parse URL
 func (gh *GitHubURL) Parse(fullURL string) error {
@@ -67,11 +90,17 @@ func (gh *GitHubURL) Parse(fullURL string) error {
 		return err
 	}
 
-	if parsedURL.Host == githubapi.RAW_HOST {
+	// Drop what an earlier URL left, so a reused parser describes only this one
+	gh.branch, gh.tag, gh.ref, gh.path, gh.isFile = "", "", "", "", false
+
+	// Hostname, not Host, so that a URL with an explicit port is still recognized
+	isRawHost := parsedURL.Hostname() == githubapi.RAW_HOST
+	if isRawHost {
 		gh.isFile = true
 	}
 
 	index := 0
+	rawLink := false
 
 	splittedRepo := strings.FieldsFunc(parsedURL.Path, func(c rune) bool { return c == '/' }) // trim empty fields from returned slice
 	if len(splittedRepo) < 2 {
@@ -87,27 +116,52 @@ func (gh *GitHubURL) Parse(fullURL string) error {
 		return nil
 	}
 
-	// is file or dir
-	switch splittedRepo[index] {
-	case "blob":
-		gh.isFile = true
-		index += 1
-	case "tree":
-		gh.isFile = false
-		index += 1
+	// is file or dir. raw.githubusercontent.com has none of these segments, so
+	// there "blob", "tree" or "raw" is the name of a branch.
+	if !isRawHost {
+		switch splittedRepo[index] {
+		case "blob":
+			gh.isFile = true
+			index += 1
+		case "tree":
+			gh.isFile = false
+			index += 1
+		case "raw":
+			// github.com/<owner>/<repo>/raw/<branch>/<path> serves the file itself.
+			// It is a file only once a path follows the branch (see below).
+			rawLink = true
+			index += 1
+		}
 	}
 
 	if len(splittedRepo) < index+1 {
 		return nil
 	}
 
-	gh.branch = splittedRepo[index]
+	// GitHub's Raw button links to refs/heads/<branch>/<path>, and a tag can be
+	// written as refs/tags/<tag>. A branch and a tag can share a name, so the full
+	// ref is kept for GetRef.
+	if len(splittedRepo) > index+2 && splittedRepo[index] == "refs" &&
+		(splittedRepo[index+1] == "heads" || splittedRepo[index+1] == "tags") {
+		gh.ref = strings.Join(splittedRepo[index:index+3], "/")
+		index += 2
+		if splittedRepo[index-1] == "tags" {
+			gh.tag = splittedRepo[index]
+		} else {
+			gh.branch = splittedRepo[index]
+		}
+	} else {
+		gh.branch = splittedRepo[index]
+	}
 	index += 1
 
 	if len(splittedRepo) < index+1 {
 		return nil
 	}
 	gh.path = strings.Join(splittedRepo[index:], "/")
+	if rawLink {
+		gh.isFile = true
+	}
 
 	return nil
 }
@@ -118,7 +172,7 @@ func (gh *GitHubURL) SetDefaultBranchName() error {
 	if err != nil {
 		return err
 	}
-	gh.branch = branch
+	gh.SetBranchName(branch)
 	return nil
 }
 

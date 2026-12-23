@@ -86,6 +86,59 @@ func TestNewGitHubParserWithURL(t *testing.T) {
 	}
 }
 
+func TestNewGitHubParserWithRawAndRefURLs(t *testing.T) {
+	tests := []struct {
+		url    string
+		branch string
+		path   string
+		isFile bool
+	}{
+		// The link behind GitHub's Raw button, before and after its redirect
+		{"https://github.com/kubescape/go-git-url/raw/refs/heads/master/files/file0.json", "master", "files/file0.json", true},
+		{"https://raw.githubusercontent.com/kubescape/go-git-url/refs/heads/master/files/file0.json", "master", "files/file0.json", true},
+		{"https://github.com/kubescape/go-git-url/raw/master/files/file0.json", "master", "files/file0.json", true},
+		{"https://raw.githubusercontent.com/kubescape/go-git-url/refs/tags/v0.0.30/files/file0.json", "", "files/file0.json", true},
+		{"https://github.com/kubescape/go-git-url/blob/refs/heads/master/files/file0.json", "master", "files/file0.json", true},
+		{"https://github.com/kubescape/go-git-url/tree/refs/heads/master/files", "master", "files", false},
+		// A branch named raw, blob, tree or refs is still a branch
+		{"https://raw.githubusercontent.com/kubescape/go-git-url/raw/files/file0.json", "raw", "files/file0.json", true},
+		{"https://raw.githubusercontent.com/kubescape/go-git-url/blob/files/file0.json", "blob", "files/file0.json", true},
+		{"https://raw.githubusercontent.com/kubescape/go-git-url/tree/files/file0.json", "tree", "files/file0.json", true},
+		{"https://github.com/kubescape/go-git-url/tree/refs/files", "refs", "files", false},
+		// An explicit port does not change how the raw host is read
+		{"https://raw.githubusercontent.com:443/kubescape/go-git-url/raw/files/file0.json", "raw", "files/file0.json", true},
+		{"https://raw.githubusercontent.com:443/kubescape/go-git-url/master/files", "master", "files", true},
+		// A Raw link that names no file is not a file, so its tree is looked up
+		{"https://github.com/kubescape/go-git-url/raw/master", "master", "", false},
+		{"https://github.com/kubescape/go-git-url/raw/refs/heads/master", "master", "", false},
+		{"https://github.com/kubescape/go-git-url/raw", "", "", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.url, func(t *testing.T) {
+			gh, err := NewGitHubParserWithURL(tt.url)
+			assert.NoError(t, err)
+			assert.Equal(t, "kubescape", gh.GetOwnerName())
+			assert.Equal(t, "go-git-url", gh.GetRepoName())
+			assert.Equal(t, tt.branch, gh.GetBranchName())
+			assert.Equal(t, tt.path, gh.GetPath())
+			assert.Equal(t, tt.isFile, gh.isFile)
+			assert.Equal(t, urlA, gh.GetURL().String())
+		})
+	}
+}
+
+func TestParseReplacesEarlierURL(t *testing.T) {
+	gh, err := NewGitHubParserWithURL("https://github.com/kubescape/go-git-url/raw/master/files/file0.json")
+	assert.NoError(t, err)
+
+	assert.NoError(t, gh.Parse("https://github.com/kubescape/kubescape"))
+	assert.Equal(t, "kubescape", gh.GetOwnerName())
+	assert.Equal(t, "kubescape", gh.GetRepoName())
+	assert.Equal(t, "", gh.GetBranchName())
+	assert.Equal(t, "", gh.GetPath())
+	assert.False(t, gh.isFile)
+}
+
 func TestSetDefaultBranch(t *testing.T) {
 	{
 		gh, err := NewGitHubParserWithURL(urlA)

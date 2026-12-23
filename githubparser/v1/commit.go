@@ -12,13 +12,13 @@ func (gh *GitHubURL) GetLatestCommit() (*apis.Commit, error) {
 	if gh.GetHostName() == "" || gh.GetOwnerName() == "" || gh.GetRepoName() == "" {
 		return nil, fmt.Errorf("missing host/owner/repo")
 	}
-	if gh.GetBranchName() == "" {
+	if gh.GetRef() == "" {
 		if err := gh.SetDefaultBranchName(); err != nil {
 			return nil, fmt.Errorf("failed to get default branch. reason: %s", err.Error())
 		}
 	}
 
-	c, err := gh.gitHubAPI.GetLatestCommit(gh.GetOwnerName(), gh.GetRepoName(), gh.GetBranchName(), gh.headers())
+	c, err := gh.gitHubAPI.GetLatestCommit(gh.GetOwnerName(), gh.GetRepoName(), gh.GetRef(), gh.headers())
 	if err != nil {
 		return nil, fmt.Errorf("failed to get latest commit. reason: %s", err.Error())
 	}

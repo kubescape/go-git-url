@@ -25,13 +25,13 @@ func (gh *GitHubURL) GetTree() (*githubapi.Tree, error) {
 	if gh.GetHostName() == "" || gh.GetOwnerName() == "" || gh.GetRepoName() == "" {
 		return nil, fmt.Errorf("missing host/owner/repo")
 	}
-	if gh.GetBranchName() == "" {
+	if gh.GetRef() == "" {
 		if err := gh.SetDefaultBranchName(); err != nil {
 			return nil, fmt.Errorf("failed to get default branch. reason: %s", err.Error())
 		}
 	}
 
-	repoTree, err := gh.gitHubAPI.GetRepoTree(gh.GetOwnerName(), gh.GetRepoName(), gh.GetBranchName(), gh.headers())
+	repoTree, err := gh.gitHubAPI.GetRepoTree(gh.GetOwnerName(), gh.GetRepoName(), gh.GetRef(), gh.headers())
 	if err != nil {
 		return repoTree, fmt.Errorf("failed to get repo tree. reason: %s", err.Error())
 	}
