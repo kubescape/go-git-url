@@ -4,6 +4,9 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -65,23 +68,26 @@ func TestGetRef(t *testing.T) {
 	tests := []struct {
 		url    string
 		branch string
+		tag    string
 		ref    string
 	}{
-		{"https://raw.githubusercontent.com/o/r/refs/tags/release/config.yaml", "release", "refs/tags/release"},
-		{"https://raw.githubusercontent.com/o/r/refs/heads/release/config.yaml", "release", "refs/heads/release"},
-		{"https://github.com/o/r/raw/refs/tags/release/config.yaml", "release", "refs/tags/release"},
-		{"https://github.com/o/r/blob/refs/tags/release/config.yaml", "release", "refs/tags/release"},
-		{"https://github.com/o/r/tree/refs/heads/release", "release", "refs/heads/release"},
+		{"https://raw.githubusercontent.com/o/r/refs/tags/release/config.yaml", "refs/tags/release", "release", "refs/tags/release"},
+		{"https://raw.githubusercontent.com/o/r/refs/heads/release/config.yaml", "release", "", "refs/heads/release"},
+		{"https://github.com/o/r/raw/refs/tags/release/config.yaml", "refs/tags/release", "release", "refs/tags/release"},
+		{"https://github.com/o/r/blob/refs/tags/release/config.yaml", "refs/tags/release", "release", "refs/tags/release"},
+		{"https://github.com/o/r/tree/refs/tags/release", "refs/tags/release", "release", "refs/tags/release"},
+		{"https://github.com/o/r/tree/refs/heads/release", "release", "", "refs/heads/release"},
 		// Without the full ref, the ref is the branch name
-		{"https://raw.githubusercontent.com/o/r/release/config.yaml", "release", "release"},
-		{"https://github.com/o/r/blob/release/config.yaml", "release", "release"},
-		{"https://github.com/o/r", "", ""},
+		{"https://raw.githubusercontent.com/o/r/release/config.yaml", "release", "", "release"},
+		{"https://github.com/o/r/blob/release/config.yaml", "release", "", "release"},
+		{"https://github.com/o/r", "", "", ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.url, func(t *testing.T) {
 			gh, err := NewGitHubParserWithURL(tt.url)
 			assert.NoError(t, err)
 			assert.Equal(t, tt.branch, gh.GetBranchName())
+			assert.Equal(t, tt.tag, gh.GetTag())
 			assert.Equal(t, tt.ref, gh.GetRef())
 		})
 	}
@@ -92,11 +98,83 @@ func TestGetRefFollowsTheBranchSetLater(t *testing.T) {
 	assert.NoError(t, err)
 	gh.SetBranchName("main")
 	assert.Equal(t, "main", gh.GetRef())
+	assert.Equal(t, "", gh.GetTag())
 
 	gh, err = NewGitHubParserWithURL("https://github.com/o/r/tree/refs/tags/release")
 	assert.NoError(t, err)
 	assert.NoError(t, gh.Parse("https://github.com/o/r/tree/main"))
 	assert.Equal(t, "main", gh.GetRef())
+	assert.Equal(t, "", gh.GetTag())
+}
+
+// Kubescape clones a repository at refs/heads/<GetBranchName()>, and at
+// refs/tags/<GetBranchName()> when there is no such branch. This looks up the
+// same refs in a real repository with a branch and a tag named release. A URL
+// that names the tag must never give the content of the branch.
+func TestSameNamedBranchAndTagClone(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git is not installed")
+	}
+	dir := t.TempDir()
+	git := func(args ...string) (string, error) {
+		cmd := exec.Command("git", append([]string{
+			"-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", "-c", "core.autocrlf=false",
+		}, args...)...)
+		cmd.Dir = dir
+		out, err := cmd.CombinedOutput()
+		return string(out), err
+	}
+	commit := func(content string) {
+		assert.NoError(t, os.WriteFile(filepath.Join(dir, "config.yaml"), []byte(content), 0o600))
+		for _, args := range [][]string{{"add", "config.yaml"}, {"commit", "-m", content}} {
+			out, err := git(args...)
+			assert.NoError(t, err, out)
+		}
+	}
+	mustGit := func(args ...string) {
+		out, err := git(args...)
+		assert.NoError(t, err, out)
+	}
+	mustGit("init")
+	commit("from the tag")
+	mustGit("tag", "release")
+	mustGit("checkout", "-b", "release")
+	commit("from the branch")
+
+	clone := func(refs ...string) string {
+		for _, ref := range refs {
+			if _, err := git("show-ref", "--verify", ref); err == nil {
+				content, err := git("show", ref+":config.yaml")
+				assert.NoError(t, err, content)
+				return content
+			}
+		}
+		return "not found"
+	}
+
+	tests := []struct {
+		url    string
+		branch string // content at GetBranchName, as a branch or else as a tag
+		tag    string // content at GetTag
+	}{
+		{"https://github.com/o/r/raw/refs/tags/release/config.yaml", "not found", "from the tag"},
+		{"https://raw.githubusercontent.com/o/r/refs/tags/release/config.yaml", "not found", "from the tag"},
+		{"https://github.com/o/r/tree/refs/tags/release", "not found", "from the tag"},
+		{"https://github.com/o/r/raw/refs/heads/release/config.yaml", "from the branch", ""},
+		{"https://github.com/o/r/blob/release/config.yaml", "from the branch", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.url, func(t *testing.T) {
+			gh, err := NewGitHubParserWithURL(tt.url)
+			assert.NoError(t, err)
+			assert.Equal(t, tt.branch, clone("refs/heads/"+gh.GetBranchName(), "refs/tags/"+gh.GetBranchName()))
+			if tt.tag == "" {
+				assert.Equal(t, "", gh.GetTag())
+			} else {
+				assert.Equal(t, tt.tag, clone("refs/tags/"+gh.GetTag()))
+			}
+		})
+	}
 }
 
 func TestSameNamedBranchAndTagTreeAndCommit(t *testing.T) {
@@ -112,7 +190,6 @@ func TestSameNamedBranchAndTagTreeAndCommit(t *testing.T) {
 		t.Run(tt.url, func(t *testing.T) {
 			gh := &GitHubURL{gitHubAPI: &sameNamedRefsAPI{}, host: githubapi.DEFAULT_HOST}
 			assert.NoError(t, gh.Parse(tt.url))
-			assert.Equal(t, "release", gh.GetBranchName())
 
 			files, err := gh.ListFilesNames()
 			assert.NoError(t, err)
@@ -145,7 +222,6 @@ func TestSameNamedBranchAndTagDownload(t *testing.T) {
 		t.Run(tt.url, func(t *testing.T) {
 			gh := &GitHubURL{gitHubAPI: &sameNamedRefsAPI{}, host: githubapi.DEFAULT_HOST}
 			assert.NoError(t, gh.Parse(tt.url))
-			assert.Equal(t, "release", gh.GetBranchName())
 
 			files, errs := gh.DownloadAllFiles()
 			assert.Empty(t, errs)

@@ -97,7 +97,7 @@ func TestNewGitHubParserWithRawAndRefURLs(t *testing.T) {
 		{"https://github.com/kubescape/go-git-url/raw/refs/heads/master/files/file0.json", "master", "files/file0.json", true},
 		{"https://raw.githubusercontent.com/kubescape/go-git-url/refs/heads/master/files/file0.json", "master", "files/file0.json", true},
 		{"https://github.com/kubescape/go-git-url/raw/master/files/file0.json", "master", "files/file0.json", true},
-		{"https://raw.githubusercontent.com/kubescape/go-git-url/refs/tags/v0.0.30/files/file0.json", "v0.0.30", "files/file0.json", true},
+		{"https://raw.githubusercontent.com/kubescape/go-git-url/refs/tags/v0.0.30/files/file0.json", "refs/tags/v0.0.30", "files/file0.json", true},
 		{"https://github.com/kubescape/go-git-url/blob/refs/heads/master/files/file0.json", "master", "files/file0.json", true},
 		{"https://github.com/kubescape/go-git-url/tree/refs/heads/master/files", "master", "files", false},
 		// A branch named raw, blob, tree or refs is still a branch

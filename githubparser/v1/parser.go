@@ -11,6 +11,8 @@ import (
 	"github.com/kubescape/go-git-url/apis/githubapi"
 )
 
+const tagRefPrefix = "refs/tags/"
+
 // NewGitHubParser empty instance of a github parser
 func NewGitHubParser() *GitHubURL {
 
@@ -43,21 +45,35 @@ func IsHostGitHub(host string) bool {
 	return host == githubapi.DEFAULT_HOST || host == githubapi.RAW_HOST || host == githubapi.SUBDOMAIN_HOST
 }
 
-func (gh *GitHubURL) GetProvider() string   { return apis.ProviderGitHub.String() }
-func (gh *GitHubURL) GetHostName() string   { return gh.host }
-func (gh *GitHubURL) GetBranchName() string { return gh.branch }
-func (gh *GitHubURL) GetOwnerName() string  { return gh.owner }
-func (gh *GitHubURL) GetRepoName() string   { return gh.repo }
-func (gh *GitHubURL) GetPath() string       { return gh.path }
-func (gh *GitHubURL) GetToken() string      { return gh.token }
+func (gh *GitHubURL) GetProvider() string  { return apis.ProviderGitHub.String() }
+func (gh *GitHubURL) GetHostName() string  { return gh.host }
+func (gh *GitHubURL) GetOwnerName() string { return gh.owner }
+func (gh *GitHubURL) GetRepoName() string  { return gh.repo }
+func (gh *GitHubURL) GetPath() string      { return gh.path }
+func (gh *GitHubURL) GetToken() string     { return gh.token }
 func (gh *GitHubURL) GetHttpCloneURL() string {
 	return fmt.Sprintf("https://github.com/%s/%s.git", gh.GetOwnerName(), gh.GetRepoName())
 }
 
-// GetRef returns the revision to fetch. When the URL names the full ref
-// (refs/heads/<branch> or refs/tags/<tag>), that ref is returned, so that a
-// branch and a tag with the same name are told apart. Otherwise it is the
-// branch name, as GetBranchName returns it.
+// GetBranchName returns the branch, or the bare name in a URL that doesn't say
+// whether it is a branch or a tag. A tag named by its full ref is returned as
+// refs/tags/<tag>: a caller that takes the result for a branch then finds
+// nothing, instead of a branch that has the same name as the tag.
+func (gh *GitHubURL) GetBranchName() string { return gh.branch }
+
+// GetTag returns the tag when the URL names it by its full ref, refs/tags/<tag>,
+// and "" for any other URL.
+func (gh *GitHubURL) GetTag() string {
+	if strings.HasPrefix(gh.branch, tagRefPrefix) {
+		return strings.TrimPrefix(gh.branch, tagRefPrefix)
+	}
+	return ""
+}
+
+// GetRef returns the revision to fetch from GitHub. When the URL names the full
+// ref (refs/heads/<branch> or refs/tags/<tag>), that ref is returned, so that a
+// branch and a tag with the same name are told apart. Otherwise it is the name
+// GetBranchName returns.
 func (gh *GitHubURL) GetRef() string {
 	if gh.ref != "" {
 		return gh.ref
@@ -130,16 +146,21 @@ func (gh *GitHubURL) Parse(fullURL string) error {
 	}
 
 	// GitHub's Raw button links to refs/heads/<branch>/<path>, and a tag can be
-	// written as refs/tags/<tag>. GetBranchName returns the name after them. The
-	// full ref is kept for GetRef, so that files and trees come from exactly that
-	// branch or tag even when a branch and a tag share the name.
+	// written as refs/tags/<tag>. A branch and a tag can share a name, so the full
+	// ref is kept for GetRef, and a tag keeps its prefix in GetBranchName too.
 	if len(splittedRepo) > index+2 && splittedRepo[index] == "refs" &&
 		(splittedRepo[index+1] == "heads" || splittedRepo[index+1] == "tags") {
-		gh.ref = strings.Join(splittedRepo[index:index+3], "/")
+		fullRef := strings.Join(splittedRepo[index:index+3], "/")
 		index += 2
+		gh.branch = splittedRepo[index]
+		if strings.HasPrefix(fullRef, tagRefPrefix) {
+			gh.branch = fullRef
+		} else {
+			gh.ref = fullRef
+		}
+	} else {
+		gh.branch = splittedRepo[index]
 	}
-
-	gh.branch = splittedRepo[index]
 	index += 1
 
 	if len(splittedRepo) < index+1 {
