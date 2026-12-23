@@ -8,6 +8,7 @@ type AzureURL struct {
 	repo     string // repo name
 	project  string
 	branch   string
+	isCommit bool // branch holds a commit SHA
 	tag      string
 	path     string
 	token    string // azure token

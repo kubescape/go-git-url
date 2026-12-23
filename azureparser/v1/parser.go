@@ -68,7 +68,7 @@ func (az *AzureURL) GetHttpCloneURL() string {
 func (az *AzureURL) SetOwnerName(o string)         { az.owner = o }
 func (az *AzureURL) SetProjectName(project string) { az.project = project }
 func (az *AzureURL) SetRepoName(r string)          { az.repo = r }
-func (az *AzureURL) SetBranchName(branch string)   { az.branch = branch }
+func (az *AzureURL) SetBranchName(branch string)   { az.branch, az.isCommit = branch, false }
 func (az *AzureURL) SetTag(tag string)             { az.tag = tag }
 func (az *AzureURL) SetPath(p string)              { az.path = p }
 func (az *AzureURL) SetToken(token string)         { az.token = token }
@@ -82,6 +82,9 @@ func (az *AzureURL) Parse(fullURL string) error {
 	if !IsHostAzure(parsedURL.Hostname()) {
 		return fmt.Errorf("repository host '%s' not supported", parsedURL.Hostname())
 	}
+	// a URL parsed before must not leave its revision or path behind
+	az.SetBranchName("")
+	az.tag, az.path = "", ""
 	host := strings.ToLower(apis.HostWithPort(parsedURL))
 	if strings.EqualFold(parsedURL.Hostname(), azureapi.SSH_DEV_HOST) {
 		host = strings.TrimPrefix(host, "ssh.")
@@ -130,6 +133,10 @@ func (az *AzureURL) parseHostHTTP(parsedURL *url.URL) error {
 		if strings.HasPrefix(v, "GT") {
 			az.tag = strings.TrimPrefix(v, "GT")
 		}
+		if strings.HasPrefix(v, "GC") {
+			// the commit is the revision to read, as in a GitHub /tree/<sha> URL
+			az.branch, az.isCommit = strings.TrimPrefix(v, "GC"), true
+		}
 	}
 
 	if v := parsedURL.Query().Get("path"); v != "" {
@@ -147,7 +154,7 @@ func (az *AzureURL) SetDefaultBranchName() error {
 	if err != nil {
 		return err
 	}
-	az.branch = branch
+	az.SetBranchName(branch)
 	return nil
 }
 

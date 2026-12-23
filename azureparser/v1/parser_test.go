@@ -1,9 +1,15 @@
 package v1
 
 import (
+	"io"
+	"net/http"
+	"path"
+	"strings"
 	"testing"
 
+	"github.com/kubescape/go-git-url/apis"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 var (
@@ -100,6 +106,89 @@ func TestNewAzureParserWithURL(t *testing.T) {
 		assert.Equal(t, urlA, az.GetURL().String())
 		assert.Equal(t, "", az.GetBranchName())
 		assert.Equal(t, "", az.GetPath())
+	}
+}
+
+func TestNewAzureParserWithCommitURL(t *testing.T) {
+	const sha = "9300d038ca1be76711aacb2f7ba59b67f4bbddf1"
+	composer, err := apis.NewUrlComposer(apis.ProviderAzure, urlA, "/scripts")
+	require.NoError(t, err)
+
+	az, err := NewAzureParserWithURL(composer.FileUrlByCommit(sha))
+	require.NoError(t, err)
+	assert.Equal(t, sha, az.GetBranchName())
+	assert.Equal(t, "", az.GetTag())
+	assert.Equal(t, "/scripts", az.GetPath())
+}
+
+type roundTripperFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripperFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// The kind of the revision in the link must reach the Azure API: a branch can have
+// a name of 40 hexadecimal characters too.
+func TestRevisionKindReachesTheAPI(t *testing.T) {
+	const hex40 = "9300d038ca1be76711aacb2f7ba59b67f4bbddf1"
+
+	var requests []string
+	transport := http.DefaultTransport
+	t.Cleanup(func() { http.DefaultTransport = transport })
+	http.DefaultTransport = roundTripperFunc(func(r *http.Request) (*http.Response, error) {
+		q := r.URL.Query()
+		request := path.Base(r.URL.Path)
+		for _, key := range []string{"versionDescriptor.", "searchCriteria.itemVersion."} {
+			if q.Has(key + "version") {
+				request += " version=" + q.Get(key+"version") + " type=" + q.Get(key+"versionType")
+			}
+		}
+		requests = append(requests, request)
+		body := `{"value": [{"name": "main", "isBaseVersion": true}]}`
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
+	})
+
+	for _, tt := range []struct {
+		name, version string
+		want          []string
+	}{
+		{"commit", "GC" + hex40, []string{"items version=" + hex40 + " type=commit", "commits version=" + hex40 + " type=commit"}},
+		{"branch", "GB" + hex40, []string{"items version=" + hex40 + " type=", "commits version=" + hex40 + " type="}},
+		{"empty commit", "GC", []string{"branches", "items version=main type=", "commits version=main type="}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			requests = nil
+			az, err := NewAzureParserWithURL(urlA + "?version=" + tt.version)
+			require.NoError(t, err)
+
+			_, err = az.GetTree()
+			require.NoError(t, err)
+			_, err = az.GetLatestCommit()
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, requests)
+		})
+	}
+
+	t.Run("branch set after a commit link", func(t *testing.T) {
+		requests = nil
+		az, err := NewAzureParserWithURL(urlA + "?version=GC" + hex40)
+		require.NoError(t, err)
+		az.SetBranchName(hex40)
+
+		_, err = az.GetTree()
+		require.NoError(t, err)
+		assert.Equal(t, []string{"items version=" + hex40 + " type="}, requests)
+	})
+}
+
+func TestParseForgetsThePreviousURL(t *testing.T) {
+	const sha = "9300d038ca1be76711aacb2f7ba59b67f4bbddf1"
+	for _, version := range []string{"GC" + sha, "GBdev", "GTv1.0.1"} {
+		az, err := NewAzureParserWithURL(urlA + "?path=/scripts&version=" + version)
+		require.NoError(t, err)
+
+		require.NoError(t, az.Parse(urlA))
+		assert.Empty(t, az.GetBranchName(), version)
+		assert.Empty(t, az.GetTag(), version)
+		assert.Empty(t, az.GetPath(), version)
 	}
 }
 
