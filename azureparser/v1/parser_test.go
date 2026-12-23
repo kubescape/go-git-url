@@ -3,7 +3,9 @@ package v1
 import (
 	"testing"
 
+	"github.com/kubescape/go-git-url/apis"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 var (
@@ -101,6 +103,18 @@ func TestNewAzureParserWithURL(t *testing.T) {
 		assert.Equal(t, "", az.GetBranchName())
 		assert.Equal(t, "", az.GetPath())
 	}
+}
+
+func TestNewAzureParserWithCommitURL(t *testing.T) {
+	const sha = "9300d038ca1be76711aacb2f7ba59b67f4bbddf1"
+	composer, err := apis.NewUrlComposer(apis.ProviderAzure, urlA, "/scripts")
+	require.NoError(t, err)
+
+	az, err := NewAzureParserWithURL(composer.FileUrlByCommit(sha))
+	require.NoError(t, err)
+	assert.Equal(t, sha, az.GetBranchName())
+	assert.Equal(t, "", az.GetTag())
+	assert.Equal(t, "/scripts", az.GetPath())
 }
 
 func TestSetDefaultBranch(t *testing.T) {

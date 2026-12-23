@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"regexp"
 
 	"github.com/kubescape/go-git-url/apis"
 )
@@ -14,6 +15,9 @@ const (
 	DEV_HOST     string = "dev.azure.com"
 	SSH_DEV_HOST string = "ssh.dev.azure.com"
 )
+
+// commitSHARe matches a full commit SHA, for which the requests set the version type.
+var commitSHARe = regexp.MustCompile("^[0-9a-fA-F]{40}$")
 
 type IAzureAPI interface {
 	GetRepoTree(owner, project, repo, branch string, headers *Headers) (*Tree, error)
@@ -158,7 +162,11 @@ func (az *AzureAPI) apiHost() string {
 }
 
 func apiRepoTree(host, owner, project, repo, branch string) string {
-	return fmt.Sprintf("https://%s/%s/%s/_apis/git/repositories/%s/items?recursionLevel=Full&versionDescriptor.version=%s&api-version=5.1", host, owner, project, repo, branch)
+	treeAPI := fmt.Sprintf("https://%s/%s/%s/_apis/git/repositories/%s/items?recursionLevel=Full&versionDescriptor.version=%s&api-version=5.1", host, owner, project, repo, branch)
+	if commitSHARe.MatchString(branch) {
+		treeAPI += "&versionDescriptor.versionType=commit"
+	}
+	return treeAPI
 }
 
 func apiRaw(host, owner, project, repo, branch, path string) string {
@@ -174,7 +182,11 @@ func apiLastCommits(host, owner, project, repo string) string {
 }
 
 func apiLastCommitsOfBranch(host, owner, project, repo, branch string) string {
-	return fmt.Sprintf("%s&searchCriteria.itemVersion.version=%s", apiLastCommits(host, owner, project, repo), branch)
+	commitsAPI := fmt.Sprintf("%s&searchCriteria.itemVersion.version=%s", apiLastCommits(host, owner, project, repo), branch)
+	if commitSHARe.MatchString(branch) {
+		commitsAPI += "&searchCriteria.itemVersion.versionType=commit"
+	}
+	return commitsAPI
 }
 
 func apiLastCommitsOfPath(host, owner, project, repo, branch, path string) string {

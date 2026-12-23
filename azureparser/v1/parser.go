@@ -130,6 +130,10 @@ func (az *AzureURL) parseHostHTTP(parsedURL *url.URL) error {
 		if strings.HasPrefix(v, "GT") {
 			az.tag = strings.TrimPrefix(v, "GT")
 		}
+		if strings.HasPrefix(v, "GC") {
+			// the commit is the revision to read, as in a GitHub /tree/<sha> URL
+			az.branch = strings.TrimPrefix(v, "GC")
+		}
 	}
 
 	if v := parsedURL.Query().Get("path"); v != "" {
