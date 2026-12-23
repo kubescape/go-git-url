@@ -104,6 +104,15 @@ func TestNewGitURL(t *testing.T) {
 			wantErr:  assert.NoError,
 		},
 		{
+			name:     "parse azure without project",
+			fullURL:  "https://dev.azure.com/dwertent/_git/ks-testing-public",
+			provider: "azure",
+			owner:    "dwertent",
+			repo:     "ks-testing-public",
+			url:      "https://dev.azure.com/dwertent/ks-testing-public/_git/ks-testing-public",
+			wantErr:  assert.NoError,
+		},
+		{
 			name:     "parse azure ssh",
 			fullURL:  "git@ssh.dev.azure.com:v3/dwertent/ks-testing-public/ks-testing-public",
 			provider: "azure",

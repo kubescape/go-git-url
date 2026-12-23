@@ -109,6 +109,30 @@ func TestNewAzureParserWithURL(t *testing.T) {
 	}
 }
 
+func TestNewAzureParserWithoutProject(t *testing.T) {
+	for _, shortURL := range []string{
+		"https://dev.azure.com/dwertent/_git/ks-testing-public",
+		"https://dwertent@dev.azure.com/dwertent/_git/ks-testing-public",
+		"https://dev.azure.com/dwertent/_git/ks-testing-public?path=/scripts&version=GBdev",
+	} {
+		az, err := NewAzureParserWithURL(shortURL)
+		assert.NoError(t, err)
+		assert.Equal(t, "dwertent", az.GetOwnerName())
+		assert.Equal(t, "ks-testing-public", az.GetProjectName())
+		assert.Equal(t, "ks-testing-public", az.GetRepoName())
+		assert.Equal(t, urlA, az.GetURL().String())
+		assert.Equal(t, urlA, az.GetHttpCloneURL())
+	}
+
+	az, err := NewAzureParserWithURL("https://dev.azure.com/dwertent/_git/ks-testing-public?path=/scripts&version=GBdev")
+	assert.NoError(t, err)
+	assert.Equal(t, "dev", az.GetBranchName())
+	assert.Equal(t, "/scripts", az.GetPath())
+
+	_, err = NewAzureParserWithURL("https://dev.azure.com/dwertent/_git")
+	assert.Error(t, err)
+}
+
 func TestNewAzureParserWithCommitURL(t *testing.T) {
 	const sha = "9300d038ca1be76711aacb2f7ba59b67f4bbddf1"
 	composer, err := apis.NewUrlComposer(apis.ProviderAzure, urlA, "/scripts")
