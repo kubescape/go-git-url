@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"regexp"
 
 	"github.com/kubescape/go-git-url/apis"
 )
@@ -17,13 +16,14 @@ const (
 	SSH_DEV_HOST string = "ssh.dev.azure.com"
 )
 
-// commitSHARe matches a full commit SHA, for which the requests set the version type.
-var commitSHARe = regexp.MustCompile("^[0-9a-fA-F]{40}$")
-
 type IAzureAPI interface {
 	GetRepoTree(owner, project, repo, branch string, headers *Headers) (*Tree, error)
 	GetDefaultBranchName(owner, project, repo string, headers *Headers) (string, error)
 	GetLatestCommit(owner, project, repo, branch string, headers *Headers) (*Commit, error)
+
+	// GetRepoTreeOfCommit and GetCommit read a commit SHA, the methods above a branch
+	GetRepoTreeOfCommit(owner, project, repo, sha string, headers *Headers) (*Tree, error)
+	GetCommit(owner, project, repo, sha string, headers *Headers) (*Commit, error)
 }
 
 type AzureAPI struct {
@@ -44,7 +44,15 @@ func NewAzureAPI(host ...string) *AzureAPI {
 }
 
 func (az *AzureAPI) GetRepoTree(owner, project, repo, branch string, headers *Headers) (*Tree, error) {
-	treeAPI := apiRepoTree(az.apiHost(), owner, project, repo, branch)
+	return az.getTree(apiRepoTree(az.apiHost(), owner, project, repo, branch), headers)
+}
+
+// GetRepoTreeOfCommit get the repo tree at a commit SHA
+func (az *AzureAPI) GetRepoTreeOfCommit(owner, project, repo, sha string, headers *Headers) (*Tree, error) {
+	return az.getTree(apiRepoTreeOfCommit(az.apiHost(), owner, project, repo, sha), headers)
+}
+
+func (az *AzureAPI) getTree(treeAPI string, headers *Headers) (*Tree, error) {
 	body, err := apis.HttpGet(az.httpClient, treeAPI, headers.ToMap())
 	if err != nil {
 		return nil, err
@@ -82,8 +90,16 @@ func (az *AzureAPI) GetDefaultBranchName(owner, project, repo string, headers *H
 }
 
 func (az *AzureAPI) GetLatestCommit(owner, project, repo, branch string, headers *Headers) (*Commit, error) {
+	return az.getCommit(apiLastCommitsOfBranch(az.apiHost(), owner, project, repo, branch), headers)
+}
 
-	body, err := apis.HttpGet(az.httpClient, apiLastCommitsOfBranch(az.apiHost(), owner, project, repo, branch), headers.ToMap())
+// GetCommit get the commit with the given SHA
+func (az *AzureAPI) GetCommit(owner, project, repo, sha string, headers *Headers) (*Commit, error) {
+	return az.getCommit(apiCommit(az.apiHost(), owner, project, repo, sha), headers)
+}
+
+func (az *AzureAPI) getCommit(commitsAPI string, headers *Headers) (*Commit, error) {
+	body, err := apis.HttpGet(az.httpClient, commitsAPI, headers.ToMap())
 	if err != nil {
 		return nil, err
 	}
@@ -163,11 +179,12 @@ func (az *AzureAPI) apiHost() string {
 }
 
 func apiRepoTree(host, owner, project, repo, branch string) string {
-	treeAPI := fmt.Sprintf("https://%s/%s/%s/_apis/git/repositories/%s/items?recursionLevel=Full&versionDescriptor.version=%s&api-version=5.1", host, owner, project, repo, url.QueryEscape(branch))
-	if commitSHARe.MatchString(branch) {
-		treeAPI += "&versionDescriptor.versionType=commit"
-	}
-	return treeAPI
+	return fmt.Sprintf("https://%s/%s/%s/_apis/git/repositories/%s/items?recursionLevel=Full&versionDescriptor.version=%s&api-version=5.1", host, owner, project, repo, url.QueryEscape(branch))
+}
+
+// Azure reads a version as a branch unless the version type says otherwise
+func apiRepoTreeOfCommit(host, owner, project, repo, sha string) string {
+	return apiRepoTree(host, owner, project, repo, sha) + "&versionDescriptor.versionType=commit"
 }
 
 func apiRaw(host, owner, project, repo, branch, path string) string {
@@ -183,11 +200,11 @@ func apiLastCommits(host, owner, project, repo string) string {
 }
 
 func apiLastCommitsOfBranch(host, owner, project, repo, branch string) string {
-	commitsAPI := fmt.Sprintf("%s&searchCriteria.itemVersion.version=%s", apiLastCommits(host, owner, project, repo), url.QueryEscape(branch))
-	if commitSHARe.MatchString(branch) {
-		commitsAPI += "&searchCriteria.itemVersion.versionType=commit"
-	}
-	return commitsAPI
+	return fmt.Sprintf("%s&searchCriteria.itemVersion.version=%s", apiLastCommits(host, owner, project, repo), url.QueryEscape(branch))
+}
+
+func apiCommit(host, owner, project, repo, sha string) string {
+	return apiLastCommitsOfBranch(host, owner, project, repo, sha) + "&searchCriteria.itemVersion.versionType=commit"
 }
 
 func apiLastCommitsOfPath(host, owner, project, repo, branch, path string) string {

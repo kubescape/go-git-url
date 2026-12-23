@@ -18,7 +18,11 @@ func (az *AzureURL) GetLatestCommit() (*apis.Commit, error) {
 		}
 	}
 
-	c, err := az.azureAPI.GetLatestCommit(az.GetOwnerName(), az.GetProjectName(), az.GetRepoName(), az.GetBranchName(), az.headers())
+	getCommit := az.azureAPI.GetLatestCommit
+	if az.isCommit {
+		getCommit = az.azureAPI.GetCommit
+	}
+	c, err := getCommit(az.GetOwnerName(), az.GetProjectName(), az.GetRepoName(), az.GetBranchName(), az.headers())
 	if err != nil {
 		return nil, fmt.Errorf("failed to get latest commit. reason: %s", err.Error())
 	}

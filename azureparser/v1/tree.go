@@ -34,7 +34,11 @@ func (az *AzureURL) GetTree() (*azureapi.Tree, error) {
 		}
 	}
 
-	repoTree, err := az.azureAPI.GetRepoTree(az.GetOwnerName(), az.GetProjectName(), az.GetRepoName(), az.GetBranchName(), az.headers())
+	getTree := az.azureAPI.GetRepoTree
+	if az.isCommit {
+		getTree = az.azureAPI.GetRepoTreeOfCommit
+	}
+	repoTree, err := getTree(az.GetOwnerName(), az.GetProjectName(), az.GetRepoName(), az.GetBranchName(), az.headers())
 	if err != nil {
 		return repoTree, fmt.Errorf("failed to get repo tree. reason: %s", err.Error())
 	}
