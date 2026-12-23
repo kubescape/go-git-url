@@ -71,11 +71,11 @@ func TestGetRef(t *testing.T) {
 		tag    string
 		ref    string
 	}{
-		{"https://raw.githubusercontent.com/o/r/refs/tags/release/config.yaml", "refs/tags/release", "release", "refs/tags/release"},
+		{"https://raw.githubusercontent.com/o/r/refs/tags/release/config.yaml", "", "release", "refs/tags/release"},
 		{"https://raw.githubusercontent.com/o/r/refs/heads/release/config.yaml", "release", "", "refs/heads/release"},
-		{"https://github.com/o/r/raw/refs/tags/release/config.yaml", "refs/tags/release", "release", "refs/tags/release"},
-		{"https://github.com/o/r/blob/refs/tags/release/config.yaml", "refs/tags/release", "release", "refs/tags/release"},
-		{"https://github.com/o/r/tree/refs/tags/release", "refs/tags/release", "release", "refs/tags/release"},
+		{"https://github.com/o/r/raw/refs/tags/release/config.yaml", "", "release", "refs/tags/release"},
+		{"https://github.com/o/r/blob/refs/tags/release/config.yaml", "", "release", "refs/tags/release"},
+		{"https://github.com/o/r/tree/refs/tags/release", "", "release", "refs/tags/release"},
 		{"https://github.com/o/r/tree/refs/heads/release", "release", "", "refs/heads/release"},
 		// Without the full ref, the ref is the branch name
 		{"https://raw.githubusercontent.com/o/r/release/config.yaml", "release", "", "release"},
@@ -107,10 +107,10 @@ func TestGetRefFollowsTheBranchSetLater(t *testing.T) {
 	assert.Equal(t, "", gh.GetTag())
 }
 
-// Kubescape clones a repository at refs/heads/<GetBranchName()>, and at
-// refs/tags/<GetBranchName()> when there is no such branch. This looks up the
-// same refs in a real repository with a branch and a tag named release. A URL
-// that names the tag must never give the content of the branch.
+// Kubescape clones a repository at the branch GetBranchName, or at the tag of
+// that name when there is no such branch. When GetBranchName is empty, it clones
+// at the tag GetTag. This looks up the same refs in a real repository with a
+// branch and a tag named release.
 func TestSameNamedBranchAndTagClone(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git is not installed")
@@ -140,10 +140,18 @@ func TestSameNamedBranchAndTagClone(t *testing.T) {
 	mustGit("tag", "release")
 	mustGit("checkout", "-b", "release")
 	commit("from the branch")
+	mustGit("checkout", "-b", "other")
+	commit("from the default branch")
 
-	clone := func(refs ...string) string {
+	clone := func(gh *GitHubURL) string {
+		refs := []string{"HEAD"}
+		if gh.GetBranchName() != "" {
+			refs = []string{"refs/heads/" + gh.GetBranchName(), "refs/tags/" + gh.GetBranchName()}
+		} else if gh.GetTag() != "" {
+			refs = []string{"refs/tags/" + gh.GetTag()}
+		}
 		for _, ref := range refs {
-			if _, err := git("show-ref", "--verify", ref); err == nil {
+			if _, err := git("rev-parse", "--verify", ref); err == nil {
 				content, err := git("show", ref+":config.yaml")
 				assert.NoError(t, err, content)
 				return content
@@ -153,26 +161,20 @@ func TestSameNamedBranchAndTagClone(t *testing.T) {
 	}
 
 	tests := []struct {
-		url    string
-		branch string // content at GetBranchName, as a branch or else as a tag
-		tag    string // content at GetTag
+		url     string
+		content string
 	}{
-		{"https://github.com/o/r/raw/refs/tags/release/config.yaml", "not found", "from the tag"},
-		{"https://raw.githubusercontent.com/o/r/refs/tags/release/config.yaml", "not found", "from the tag"},
-		{"https://github.com/o/r/tree/refs/tags/release", "not found", "from the tag"},
-		{"https://github.com/o/r/raw/refs/heads/release/config.yaml", "from the branch", ""},
-		{"https://github.com/o/r/blob/release/config.yaml", "from the branch", ""},
+		{"https://github.com/o/r/raw/refs/tags/release/config.yaml", "from the tag"},
+		{"https://raw.githubusercontent.com/o/r/refs/tags/release/config.yaml", "from the tag"},
+		{"https://github.com/o/r/tree/refs/tags/release", "from the tag"},
+		{"https://github.com/o/r/raw/refs/heads/release/config.yaml", "from the branch"},
+		{"https://github.com/o/r/blob/release/config.yaml", "from the branch"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.url, func(t *testing.T) {
 			gh, err := NewGitHubParserWithURL(tt.url)
 			assert.NoError(t, err)
-			assert.Equal(t, tt.branch, clone("refs/heads/"+gh.GetBranchName(), "refs/tags/"+gh.GetBranchName()))
-			if tt.tag == "" {
-				assert.Equal(t, "", gh.GetTag())
-			} else {
-				assert.Equal(t, tt.tag, clone("refs/tags/"+gh.GetTag()))
-			}
+			assert.Equal(t, tt.content, clone(gh))
 		})
 	}
 }

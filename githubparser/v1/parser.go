@@ -11,8 +11,6 @@ import (
 	"github.com/kubescape/go-git-url/apis/githubapi"
 )
 
-const tagRefPrefix = "refs/tags/"
-
 // NewGitHubParser empty instance of a github parser
 func NewGitHubParser() *GitHubURL {
 
@@ -55,20 +53,15 @@ func (gh *GitHubURL) GetHttpCloneURL() string {
 	return fmt.Sprintf("https://github.com/%s/%s.git", gh.GetOwnerName(), gh.GetRepoName())
 }
 
-// GetBranchName returns the branch, or the bare name in a URL that doesn't say
-// whether it is a branch or a tag. A tag named by its full ref is returned as
-// refs/tags/<tag>: a caller that takes the result for a branch then finds
-// nothing, instead of a branch that has the same name as the tag.
+// GetBranchName returns the branch, or the branch or tag that a URL such as
+// /tree/<name> names without saying which one it is. It is empty when the URL
+// names a tag by its full ref, refs/tags/<tag>. GetTag returns that tag, like in
+// the Azure DevOps parser.
 func (gh *GitHubURL) GetBranchName() string { return gh.branch }
 
 // GetTag returns the tag when the URL names it by its full ref, refs/tags/<tag>,
 // and "" for any other URL.
-func (gh *GitHubURL) GetTag() string {
-	if strings.HasPrefix(gh.branch, tagRefPrefix) {
-		return strings.TrimPrefix(gh.branch, tagRefPrefix)
-	}
-	return ""
-}
+func (gh *GitHubURL) GetTag() string { return gh.tag }
 
 // GetRef returns the revision to fetch from GitHub. When the URL names the full
 // ref (refs/heads/<branch> or refs/tags/<tag>), that ref is returned, so that a
@@ -85,7 +78,7 @@ func (gh *GitHubURL) SetOwnerName(o string) { gh.owner = o }
 func (gh *GitHubURL) SetRepoName(r string)  { gh.repo = r }
 func (gh *GitHubURL) SetBranchName(branch string) {
 	gh.branch = branch
-	gh.ref = "" // the name set here is not qualified
+	gh.tag, gh.ref = "", "" // the name set here is not qualified
 }
 func (gh *GitHubURL) SetPath(p string)      { gh.path = p }
 func (gh *GitHubURL) SetToken(token string) { gh.token = token }
@@ -98,7 +91,7 @@ func (gh *GitHubURL) Parse(fullURL string) error {
 	}
 
 	// Drop what an earlier URL left, so a reused parser describes only this one
-	gh.branch, gh.ref, gh.path, gh.isFile = "", "", "", false
+	gh.branch, gh.tag, gh.ref, gh.path, gh.isFile = "", "", "", "", false
 
 	// Hostname, not Host, so that a URL with an explicit port is still recognized
 	isRawHost := parsedURL.Hostname() == githubapi.RAW_HOST
@@ -147,16 +140,15 @@ func (gh *GitHubURL) Parse(fullURL string) error {
 
 	// GitHub's Raw button links to refs/heads/<branch>/<path>, and a tag can be
 	// written as refs/tags/<tag>. A branch and a tag can share a name, so the full
-	// ref is kept for GetRef, and a tag keeps its prefix in GetBranchName too.
+	// ref is kept for GetRef.
 	if len(splittedRepo) > index+2 && splittedRepo[index] == "refs" &&
 		(splittedRepo[index+1] == "heads" || splittedRepo[index+1] == "tags") {
-		fullRef := strings.Join(splittedRepo[index:index+3], "/")
+		gh.ref = strings.Join(splittedRepo[index:index+3], "/")
 		index += 2
-		gh.branch = splittedRepo[index]
-		if strings.HasPrefix(fullRef, tagRefPrefix) {
-			gh.branch = fullRef
+		if splittedRepo[index-1] == "tags" {
+			gh.tag = splittedRepo[index]
 		} else {
-			gh.ref = fullRef
+			gh.branch = splittedRepo[index]
 		}
 	} else {
 		gh.branch = splittedRepo[index]
