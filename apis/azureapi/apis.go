@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"regexp"
 
 	"github.com/kubescape/go-git-url/apis"
@@ -162,7 +163,7 @@ func (az *AzureAPI) apiHost() string {
 }
 
 func apiRepoTree(host, owner, project, repo, branch string) string {
-	treeAPI := fmt.Sprintf("https://%s/%s/%s/_apis/git/repositories/%s/items?recursionLevel=Full&versionDescriptor.version=%s&api-version=5.1", host, owner, project, repo, branch)
+	treeAPI := fmt.Sprintf("https://%s/%s/%s/_apis/git/repositories/%s/items?recursionLevel=Full&versionDescriptor.version=%s&api-version=5.1", host, owner, project, repo, url.QueryEscape(branch))
 	if commitSHARe.MatchString(branch) {
 		treeAPI += "&versionDescriptor.versionType=commit"
 	}
@@ -170,7 +171,7 @@ func apiRepoTree(host, owner, project, repo, branch string) string {
 }
 
 func apiRaw(host, owner, project, repo, branch, path string) string {
-	return fmt.Sprintf("https://%s/%s/%s/_apis/sourceProviders/tfsgit/filecontents?&repository=%s&commitOrBranch=%s&path=%s", host, owner, project, repo, branch, path)
+	return fmt.Sprintf("https://%s/%s/%s/_apis/sourceProviders/tfsgit/filecontents?&repository=%s&commitOrBranch=%s&path=%s", host, owner, project, repo, url.QueryEscape(branch), url.QueryEscape(path))
 }
 
 func apiMetadata(host, owner, project, repo string) string {
@@ -182,7 +183,7 @@ func apiLastCommits(host, owner, project, repo string) string {
 }
 
 func apiLastCommitsOfBranch(host, owner, project, repo, branch string) string {
-	commitsAPI := fmt.Sprintf("%s&searchCriteria.itemVersion.version=%s", apiLastCommits(host, owner, project, repo), branch)
+	commitsAPI := fmt.Sprintf("%s&searchCriteria.itemVersion.version=%s", apiLastCommits(host, owner, project, repo), url.QueryEscape(branch))
 	if commitSHARe.MatchString(branch) {
 		commitsAPI += "&searchCriteria.itemVersion.versionType=commit"
 	}
@@ -190,5 +191,5 @@ func apiLastCommitsOfBranch(host, owner, project, repo, branch string) string {
 }
 
 func apiLastCommitsOfPath(host, owner, project, repo, branch, path string) string {
-	return fmt.Sprintf("%s&searchCriteria.itemPath=%s", apiLastCommitsOfBranch(host, owner, project, repo, branch), path)
+	return fmt.Sprintf("%s&searchCriteria.itemPath=%s", apiLastCommitsOfBranch(host, owner, project, repo, branch), url.QueryEscape(path))
 }

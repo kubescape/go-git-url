@@ -117,6 +117,19 @@ func TestNewAzureParserWithCommitURL(t *testing.T) {
 	assert.Equal(t, "/scripts", az.GetPath())
 }
 
+func TestParseForgetsThePreviousURL(t *testing.T) {
+	const sha = "9300d038ca1be76711aacb2f7ba59b67f4bbddf1"
+	for _, version := range []string{"GC" + sha, "GBdev", "GTv1.0.1"} {
+		az, err := NewAzureParserWithURL(urlA + "?path=/scripts&version=" + version)
+		require.NoError(t, err)
+
+		require.NoError(t, az.Parse(urlA))
+		assert.Empty(t, az.GetBranchName(), version)
+		assert.Empty(t, az.GetTag(), version)
+		assert.Empty(t, az.GetPath(), version)
+	}
+}
+
 func TestSetDefaultBranch(t *testing.T) {
 	{
 		az, err := NewAzureParserWithURL(urlA)

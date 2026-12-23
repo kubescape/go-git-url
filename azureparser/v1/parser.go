@@ -82,6 +82,8 @@ func (az *AzureURL) Parse(fullURL string) error {
 	if !IsHostAzure(parsedURL.Hostname()) {
 		return fmt.Errorf("repository host '%s' not supported", parsedURL.Hostname())
 	}
+	// a URL parsed before must not leave its revision or path behind
+	az.branch, az.tag, az.path = "", "", ""
 	host := strings.ToLower(apis.HostWithPort(parsedURL))
 	if strings.EqualFold(parsedURL.Hostname(), azureapi.SSH_DEV_HOST) {
 		host = strings.TrimPrefix(host, "ssh.")
