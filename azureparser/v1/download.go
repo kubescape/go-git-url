@@ -17,7 +17,7 @@ func (az *AzureURL) DownloadAllFiles() (map[string][]byte, map[string]error) {
 	if err != nil {
 		return nil, map[string]error{"": err} // TODO - update error
 	}
-	return downloadFiles(az.pathsToURLs(files))
+	return az.downloadFiles(files)
 }
 
 // DownloadFilesWithExtension download files from git repo tree based on file extension
@@ -28,37 +28,47 @@ func (az *AzureURL) DownloadFilesWithExtension(filesExtensions []string) (map[st
 		return nil, map[string]error{"": err} // TODO - update error
 	}
 
-	return downloadFiles(az.pathsToURLs(files))
+	return az.downloadFiles(files)
 }
 
-// DownloadFiles download files from git repo. Call ListAllNames/ListFilesNamesWithExtention before calling this function
-// return map of (url:file, url:error)
-func downloadFiles(urls []string) (map[string][]byte, map[string]error) {
+func (az *AzureURL) downloadFiles(paths []string) (map[string][]byte, map[string]error) {
+	raw := azureapi.APIRaw
+	if az.isCommit {
+		raw = azureapi.APIRawAtCommit
+	}
+	headers := az.headers().ToMap()
 	var errs map[string]error
 	files := map[string][]byte{}
-	for i := range urls {
-
-		file, err := downloadFile(urls[i])
+	for _, path := range paths {
+		url := raw(az.GetOwnerName(), az.GetProjectName(), az.GetRepoName(), az.GetBranchName(), path)
+		file, err := downloadFile(url, headers)
 		if err != nil {
 			if errs == nil {
 				errs = map[string]error{}
 			}
-			errs[urls[i]] = err
+			errs[url] = err
 			continue
 		}
-		files[urls[i]] = file
+		files[url] = file
 	}
 	return files, errs
 }
 
 // download single file
-func downloadFile(url string) ([]byte, error) {
-	resp, err := http.Get(url)
+func downloadFile(url string, headers map[string]string) ([]byte, error) {
+	req, err := http.NewRequest(http.MethodGet, url, nil)
+	if err != nil {
+		return nil, err
+	}
+	for key, value := range headers {
+		req.Header.Set(key, value)
+	}
+	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return nil, err
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode < 200 || 301 < resp.StatusCode {
+	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("failed to download file, url: '%s', status code: %s", url, resp.Status)
 	}
 	return streamToByte(resp.Body)
@@ -70,12 +80,4 @@ func streamToByte(stream io.Reader) ([]byte, error) {
 		return nil, err
 	}
 	return buf.Bytes(), nil
-}
-
-func (az *AzureURL) pathsToURLs(files []string) []string {
-	var rawURLs []string
-	for i := range files {
-		rawURLs = append(rawURLs, azureapi.APIRaw(az.GetOwnerName(), az.GetProjectName(), az.GetRepoName(), az.GetBranchName(), files[i]))
-	}
-	return rawURLs
 }

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"regexp"
 	"strings"
 
 	giturl "github.com/chainguard-dev/git-urls"
@@ -14,6 +15,8 @@ import (
 const HOST = "azure.com"
 const HOST_DEV = "dev.azure.com"
 const HOST_PROD = "prod.azure.com"
+
+var commitID = regexp.MustCompile(`^[0-9a-fA-F]{40}$`)
 
 // NewAzureParser empty instance of a azure parser
 func NewAzureParser() *AzureURL {
@@ -82,21 +85,23 @@ func (az *AzureURL) Parse(fullURL string) error {
 	if !IsHostAzure(parsedURL.Hostname()) {
 		return fmt.Errorf("repository host '%s' not supported", parsedURL.Hostname())
 	}
-	// a URL parsed before must not leave its revision or path behind
-	az.SetBranchName("")
-	az.tag, az.path = "", ""
+	// A rejected URL must not clear an existing commit pin.
+	next := *az
+	next.SetBranchName("")
+	next.tag, next.path = "", ""
 	host := strings.ToLower(apis.HostWithPort(parsedURL))
 	if strings.EqualFold(parsedURL.Hostname(), azureapi.SSH_DEV_HOST) {
 		host = strings.TrimPrefix(host, "ssh.")
-		err = az.parseHostSSH(parsedURL)
+		err = next.parseHostSSH(parsedURL)
 	} else {
-		err = az.parseHostHTTP(parsedURL)
+		err = next.parseHostHTTP(parsedURL)
 	}
 	if err != nil {
 		return err
 	}
-	az.host = host
-	az.azureAPI = azureapi.NewAzureAPI(host)
+	next.host = host
+	next.azureAPI = azureapi.NewAzureAPI(host)
+	*az = next
 	return nil
 }
 
@@ -126,7 +131,16 @@ func (az *AzureURL) parseHostHTTP(parsedURL *url.URL) error {
 	az.project = splittedRepo[1]
 	az.repo = splittedRepo[3]
 
-	if v := parsedURL.Query().Get("version"); v != "" {
+	// URL.Query silently drops malformed values, which could turn a bad
+	// commit selector into a request for the default branch.
+	query, err := url.ParseQuery(parsedURL.RawQuery)
+	if err != nil {
+		return fmt.Errorf("invalid Azure URL query: %w", err)
+	}
+	if len(query["version"]) > 1 {
+		return fmt.Errorf("multiple Azure version selectors")
+	}
+	if v := query.Get("version"); v != "" {
 		if strings.HasPrefix(v, "GB") {
 			az.branch = strings.TrimPrefix(v, "GB")
 		}
@@ -134,12 +148,15 @@ func (az *AzureURL) parseHostHTTP(parsedURL *url.URL) error {
 			az.tag = strings.TrimPrefix(v, "GT")
 		}
 		if strings.HasPrefix(v, "GC") {
-			// the commit is the revision to read, as in a GitHub /tree/<sha> URL
-			az.branch, az.isCommit = strings.TrimPrefix(v, "GC"), true
+			sha := strings.TrimPrefix(v, "GC")
+			if !commitID.MatchString(sha) {
+				return fmt.Errorf("Azure version=GC requires a 40-character hexadecimal commit ID")
+			}
+			az.branch, az.isCommit = sha, true
 		}
 	}
 
-	if v := parsedURL.Query().Get("path"); v != "" {
+	if v := query.Get("path"); v != "" {
 		az.path = v
 	}
 

@@ -152,7 +152,7 @@ func TestRevisionKindReachesTheAPI(t *testing.T) {
 	}{
 		{"commit", "GC" + hex40, []string{"items version=" + hex40 + " type=commit", "commits version=" + hex40 + " type=commit"}},
 		{"branch", "GB" + hex40, []string{"items version=" + hex40 + " type=", "commits version=" + hex40 + " type="}},
-		{"empty commit", "GC", []string{"branches", "items version=main type=", "commits version=main type="}},
+		{"no revision", "", []string{"branches", "items version=main type=", "commits version=main type="}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			requests = nil
@@ -177,6 +177,77 @@ func TestRevisionKindReachesTheAPI(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, []string{"items version=" + hex40 + " type="}, requests)
 	})
+
+	t.Run("invalid reparse keeps both requests pinned", func(t *testing.T) {
+		requests = nil
+		az, err := NewAzureParserWithURL(urlA + "?version=GC" + hex40)
+		require.NoError(t, err)
+		require.Error(t, az.Parse(urlA+"?version=GC"))
+		_, err = az.GetTree()
+		require.NoError(t, err)
+		_, err = az.GetLatestCommit()
+		require.NoError(t, err)
+		assert.Equal(t, []string{"items version=" + hex40 + " type=commit", "commits version=" + hex40 + " type=commit"}, requests)
+	})
+}
+
+func TestInvalidCommitDoesNotFallBackToDefaultBranch(t *testing.T) {
+	const sha = "9300d038ca1be76711aacb2f7ba59b67f4bbddf1"
+	for _, version := range []string{"GC", "GC1234", "GC" + sha + "0", "GC" + sha[:39] + "z", "GC%zz", "GBmain&version=GC" + sha} {
+		t.Run(version, func(t *testing.T) {
+			_, err := NewAzureParserWithURL(urlA + "?version=" + version)
+			require.Error(t, err)
+		})
+	}
+}
+
+func TestCommitDownloadsUseTheTreeRevision(t *testing.T) {
+	const sha = "9300d038ca1be76711aacb2f7ba59b67f4bbddf1"
+	const file = "/dir/a & b.yaml"
+	transport := http.DefaultTransport
+	t.Cleanup(func() { http.DefaultTransport = transport })
+	http.DefaultTransport = roundTripperFunc(func(r *http.Request) (*http.Response, error) {
+		q := r.URL.Query()
+		_, token, ok := r.BasicAuth()
+		assert.True(t, ok)
+		assert.Equal(t, "test-token", token)
+		if q.Has("commitOrBranch") {
+			assert.Equal(t, sha, q.Get("commitOrBranch"))
+			return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader("branch contents")), Request: r}, nil
+		}
+		assert.Equal(t, "/dwertent/ks-testing-public/_apis/git/repositories/ks-testing-public/items", r.URL.Path)
+		assert.Equal(t, sha, q.Get("versionDescriptor.version"))
+		body := `{"value":[{"gitObjectType":"blob","path":"` + file + `"}]}`
+		if q.Has("path") {
+			assert.Equal(t, "commit", q.Get("versionDescriptor.versionType"))
+			assert.Equal(t, file, q.Get("path"))
+			assert.Equal(t, "true", q.Get("download"))
+			body = "pinned contents"
+		}
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
+	})
+
+	az, err := NewAzureParserWithURL(urlA + "?version=GC" + sha)
+	require.NoError(t, err)
+	az.SetToken("test-token")
+	check := func(files map[string][]byte, errs map[string]error) {
+		t.Helper()
+		require.Empty(t, errs)
+		require.Len(t, files, 1)
+		for _, data := range files {
+			assert.Equal(t, "pinned contents", string(data))
+		}
+	}
+	check(az.DownloadAllFiles())
+	check(az.DownloadFilesWithExtension([]string{"yaml"}))
+
+	require.NoError(t, az.Parse(urlA+"?version=GB"+sha))
+	files, errs := az.DownloadAllFiles()
+	require.Empty(t, errs)
+	require.Len(t, files, 1)
+	for _, data := range files {
+		assert.Equal(t, "branch contents", string(data))
+	}
 }
 
 func TestParseForgetsThePreviousURL(t *testing.T) {
