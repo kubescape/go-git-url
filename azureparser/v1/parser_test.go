@@ -147,16 +147,16 @@ func TestRevisionKindReachesTheAPI(t *testing.T) {
 	})
 
 	for _, tt := range []struct {
-		name, version string
-		want          []string
+		name, query string
+		want        []string
 	}{
-		{"commit", "GC" + hex40, []string{"items version=" + hex40 + " type=commit", "commits version=" + hex40 + " type=commit"}},
-		{"branch", "GB" + hex40, []string{"items version=" + hex40 + " type=", "commits version=" + hex40 + " type="}},
+		{"commit", "?version=GC" + hex40, []string{"items version=" + hex40 + " type=commit", "commits version=" + hex40 + " type=commit"}},
+		{"branch", "?version=GB" + hex40, []string{"items version=" + hex40 + " type=", "commits version=" + hex40 + " type="}},
 		{"no revision", "", []string{"branches", "items version=main type=", "commits version=main type="}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			requests = nil
-			az, err := NewAzureParserWithURL(urlA + "?version=" + tt.version)
+			az, err := NewAzureParserWithURL(urlA + tt.query)
 			require.NoError(t, err)
 
 			_, err = az.GetTree()
@@ -191,9 +191,9 @@ func TestRevisionKindReachesTheAPI(t *testing.T) {
 	})
 }
 
-func TestInvalidCommitDoesNotFallBackToDefaultBranch(t *testing.T) {
+func TestInvalidVersionDoesNotFallBackToDefaultBranch(t *testing.T) {
 	const sha = "9300d038ca1be76711aacb2f7ba59b67f4bbddf1"
-	for _, version := range []string{"GC", "GC1234", "GC" + sha + "0", "GC" + sha[:39] + "z", "GC%zz", "GBmain&version=GC" + sha} {
+	for _, version := range []string{"", "GC", "GC1234", "GC" + sha + "0", "GC" + sha[:39] + "z", "GC%zz", "GBmain&version=GC" + sha} {
 		t.Run(version, func(t *testing.T) {
 			_, err := NewAzureParserWithURL(urlA + "?version=" + version)
 			require.Error(t, err)

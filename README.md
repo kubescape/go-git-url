@@ -64,6 +64,7 @@ repo, err := gitlab.NewGitLabParserWithURL("code.example.org:8443", fullURL)
 
 Azure URLs with `?version=GC<commit-id>` require the full 40-digit hexadecimal
 commit ID. The tree, commit metadata and bulk downloads all request that commit.
+Omit `version` to use the default branch. An explicit empty `?version=` is invalid.
 Downloads use [Git Items](https://learn.microsoft.com/en-us/rest/api/azure/devops/git/items/get?view=azure-devops-rest-7.1)
 with an explicit commit type because the `filecontents` endpoint only accepts
 `commitOrBranch`. The returned file and error maps use the download URLs as keys.

@@ -137,10 +137,14 @@ func (az *AzureURL) parseHostHTTP(parsedURL *url.URL) error {
 	if err != nil {
 		return fmt.Errorf("invalid Azure URL query: %w", err)
 	}
-	if len(query["version"]) > 1 {
-		return fmt.Errorf("multiple Azure version selectors")
-	}
-	if v := query.Get("version"); v != "" {
+	if versions, ok := query["version"]; ok {
+		if len(versions) > 1 {
+			return fmt.Errorf("multiple Azure version selectors")
+		}
+		v := versions[0]
+		if v == "" {
+			return fmt.Errorf("empty Azure version selector")
+		}
 		if strings.HasPrefix(v, "GB") {
 			az.branch = strings.TrimPrefix(v, "GB")
 		}
