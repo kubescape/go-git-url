@@ -133,6 +133,20 @@ func TestNewAzureParserWithoutProject(t *testing.T) {
 	assert.Error(t, err)
 }
 
+func TestAzureURLWithSpaces(t *testing.T) {
+	for in, want := range map[string]string{
+		"https://dev.azure.com/dwertent/_git/My%20Project":          "https://dev.azure.com/dwertent/My%20Project/_git/My%20Project",
+		"https://dev.azure.com/dwertent/My%20Project/_git/repo":     "https://dev.azure.com/dwertent/My%20Project/_git/repo",
+		"ssh://git@ssh.dev.azure.com/v3/dwertent/My%20Project/repo": "https://dev.azure.com/dwertent/My%20Project/_git/repo",
+	} {
+		az, err := NewAzureParserWithURL(in)
+		require.NoError(t, err, in)
+		assert.Equal(t, "My Project", az.GetProjectName(), in)
+		assert.Equal(t, want, az.GetURL().String(), in)
+		assert.Equal(t, want, az.GetHttpCloneURL(), in)
+	}
+}
+
 func TestNewAzureParserWithCommitURL(t *testing.T) {
 	const sha = "9300d038ca1be76711aacb2f7ba59b67f4bbddf1"
 	composer, err := apis.NewUrlComposer(apis.ProviderAzure, urlA, "/scripts")
