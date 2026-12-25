@@ -68,6 +68,8 @@ Omit `version` to use the default branch. An explicit empty `?version=` is inval
 Downloads use [Git Items](https://learn.microsoft.com/en-us/rest/api/azure/devops/git/items/get?view=azure-devops-rest-7.1)
 with an explicit commit type because the `filecontents` endpoint only accepts
 `commitOrBranch`. The returned file and error maps use the download URLs as keys.
+Bulk downloads use the tree request's HTTPS host and port. The Azure client
+rejects redirects that change the scheme, host or effective port.
 Use `?version=GB<branch>` for a branch, even if its name looks like a commit ID.
 
 ### List files and directories

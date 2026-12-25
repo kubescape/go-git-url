@@ -4,8 +4,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
+	"strings"
 
 	"github.com/kubescape/go-git-url/apis"
 )
@@ -39,8 +41,21 @@ func NewAzureAPI(host ...string) *AzureAPI {
 
 	return &AzureAPI{
 		host:       apiHost,
-		httpClient: &http.Client{},
+		httpClient: &http.Client{CheckRedirect: checkRedirect},
 	}
+}
+
+// Keep authenticated requests on the original HTTPS host and port.
+func checkRedirect(req *http.Request, via []*http.Request) error {
+	origin := via[0].URL
+	if req.URL.Scheme != origin.Scheme || !strings.EqualFold(apis.HostWithPort(req.URL), apis.HostWithPort(origin)) {
+		return errors.New("refusing cross-origin Azure redirect")
+	}
+	// A custom CheckRedirect replaces the standard client's limit.
+	if len(via) >= 10 {
+		return errors.New("stopped after 10 redirects")
+	}
+	return nil
 }
 
 func (az *AzureAPI) GetRepoTree(owner, project, repo, branch string, headers *Headers) (*Tree, error) {
@@ -65,6 +80,33 @@ func (az *AzureAPI) getTree(treeAPI string, headers *Headers) (*Tree, error) {
 
 	return &tree, nil
 
+}
+
+// DownloadFile fetches a file from the same API host as the tree. The URL is
+// returned even on failure so bulk callers can key both results and errors by it.
+func (az *AzureAPI) DownloadFile(owner, project, repo, revision, path string, isCommit bool, headers *Headers) (string, []byte, error) {
+	raw := apiRaw
+	if isCommit {
+		raw = apiRawAtCommit
+	}
+	fileURL := raw(az.apiHost(), owner, project, repo, revision, path)
+	req, err := http.NewRequest(http.MethodGet, fileURL, nil)
+	if err != nil {
+		return fileURL, nil, err
+	}
+	for key, value := range headers.ToMap() {
+		req.Header.Set(key, value)
+	}
+	resp, err := az.httpClient.Do(req)
+	if err != nil {
+		return fileURL, nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fileURL, nil, fmt.Errorf("failed to download file, url: '%s', status code: %s", fileURL, resp.Status)
+	}
+	data, err := io.ReadAll(resp.Body)
+	return fileURL, data, err
 }
 
 func (az *AzureAPI) GetDefaultBranchName(owner, project, repo string, headers *Headers) (string, error) {
@@ -145,8 +187,7 @@ func APIRaw(owner, project, repo, branch, path string) string {
 
 // APIRawAtCommit uses Git Items because filecontents has no revision type.
 func APIRawAtCommit(owner, project, repo, sha, path string) string {
-	return fmt.Sprintf("https://%s/%s/%s/_apis/git/repositories/%s/items?path=%s&versionDescriptor.version=%s&versionDescriptor.versionType=commit&download=true&api-version=7.1",
-		DEV_HOST, url.PathEscape(owner), url.PathEscape(project), url.PathEscape(repo), url.QueryEscape(path), url.QueryEscape(sha))
+	return apiRawAtCommit(DEV_HOST, owner, project, repo, sha, path)
 }
 
 // APIDefaultBranch Azure repo metadata api
@@ -195,6 +236,11 @@ func apiRepoTreeOfCommit(host, owner, project, repo, sha string) string {
 
 func apiRaw(host, owner, project, repo, branch, path string) string {
 	return fmt.Sprintf("https://%s/%s/%s/_apis/sourceProviders/tfsgit/filecontents?&repository=%s&commitOrBranch=%s&path=%s", host, owner, project, repo, url.QueryEscape(branch), url.QueryEscape(path))
+}
+
+func apiRawAtCommit(host, owner, project, repo, sha, path string) string {
+	return fmt.Sprintf("https://%s/%s/%s/_apis/git/repositories/%s/items?path=%s&versionDescriptor.version=%s&versionDescriptor.versionType=commit&download=true&api-version=7.1",
+		host, url.PathEscape(owner), url.PathEscape(project), url.PathEscape(repo), url.QueryEscape(path), url.QueryEscape(sha))
 }
 
 func apiMetadata(host, owner, project, repo string) string {

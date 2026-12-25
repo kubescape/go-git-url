@@ -239,18 +239,22 @@ func TestInvalidVersionDoesNotFallBackToDefaultBranch(t *testing.T) {
 	}
 }
 
-func TestCommitDownloadsUseTheTreeRevision(t *testing.T) {
+func TestDownloadsUseTheTreeOriginAndRevision(t *testing.T) {
 	const sha = "9300d038ca1be76711aacb2f7ba59b67f4bbddf1"
 	const file = "/dir/a & b.yaml"
+	const repo = "/dwertent/ks-testing-public/_git/ks-testing-public"
+	origin := "https://prod.azure.com:8443"
 	transport := http.DefaultTransport
 	t.Cleanup(func() { http.DefaultTransport = transport })
 	http.DefaultTransport = roundTripperFunc(func(r *http.Request) (*http.Response, error) {
+		assert.Equal(t, origin, r.URL.Scheme+"://"+r.URL.Host, r.URL.Path)
 		q := r.URL.Query()
 		_, token, ok := r.BasicAuth()
 		assert.True(t, ok)
 		assert.Equal(t, "test-token", token)
 		if q.Has("commitOrBranch") {
 			assert.Equal(t, sha, q.Get("commitOrBranch"))
+			assert.Equal(t, file, q.Get("path"))
 			return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader("branch contents")), Request: r}, nil
 		}
 		assert.Equal(t, "/dwertent/ks-testing-public/_apis/git/repositories/ks-testing-public/items", r.URL.Path)
@@ -265,26 +269,63 @@ func TestCommitDownloadsUseTheTreeRevision(t *testing.T) {
 		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
 	})
 
-	az, err := NewAzureParserWithURL(urlA + "?version=GC" + sha)
+	az, err := NewAzureParserWithURL(origin + repo + "?version=GC" + sha)
 	require.NoError(t, err)
 	az.SetToken("test-token")
+	want := "pinned contents"
 	check := func(files map[string][]byte, errs map[string]error) {
 		t.Helper()
 		require.Empty(t, errs)
 		require.Len(t, files, 1)
-		for _, data := range files {
-			assert.Equal(t, "pinned contents", string(data))
+		for url, data := range files {
+			assert.True(t, strings.HasPrefix(url, origin+"/"), url)
+			assert.Equal(t, want, string(data))
 		}
 	}
 	check(az.DownloadAllFiles())
 	check(az.DownloadFilesWithExtension([]string{"yaml"}))
 
-	require.NoError(t, az.Parse(urlA+"?version=GB"+sha))
+	origin = "https://dev.azure.com:9443"
+	require.NoError(t, az.Parse(origin+repo+"?version=GB"+sha))
+	want = "branch contents"
+	check(az.DownloadAllFiles())
+	check(az.DownloadFilesWithExtension([]string{"yaml"}))
+}
+
+func TestDownloadRedirectsStayOnTreeOrigin(t *testing.T) {
+	const origin = "https://dev.azure.com:8443"
+	az, err := NewAzureParserWithURL(origin + "/o/p/_git/r?version=GBmain")
+	require.NoError(t, err)
+	az.SetToken("test-token")
+
+	transport := http.DefaultTransport
+	t.Cleanup(func() { http.DefaultTransport = transport })
+	http.DefaultTransport = roundTripperFunc(func(r *http.Request) (*http.Response, error) {
+		require.Equal(t, origin, r.URL.Scheme+"://"+r.URL.Host)
+		// Follow a same-origin tree redirect, then reject a file redirect to a different port.
+		if r.URL.Path == "/tree" {
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Body:       io.NopCloser(strings.NewReader(`{"value":[{"gitObjectType":"blob","path":"/a.yaml"}]}`)),
+			}, nil
+		}
+		location := "https://dev.azure.com:9443/a.yaml"
+		if r.URL.Query().Has("recursionLevel") {
+			location = "/tree"
+		}
+		return &http.Response{
+			StatusCode: http.StatusFound,
+			Header:     http.Header{"Location": {location}},
+			Body:       http.NoBody,
+		}, nil
+	})
+
 	files, errs := az.DownloadAllFiles()
-	require.Empty(t, errs)
-	require.Len(t, files, 1)
-	for _, data := range files {
-		assert.Equal(t, "branch contents", string(data))
+	assert.Empty(t, files)
+	require.Len(t, errs, 1)
+	for url, err := range errs {
+		assert.True(t, strings.HasPrefix(url, origin+"/"), url)
+		assert.Contains(t, err.Error(), "cross-origin Azure redirect")
 	}
 }
 
