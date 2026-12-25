@@ -37,6 +37,40 @@ func main() {
 }
 ```
  
+### Migrating consumers of explicit GitHub tags
+
+Starting with [v0.0.42](https://github.com/kubescape/go-git-url/releases/tag/v0.0.42),
+`https://github.com/o/r/tree/refs/tags/v1` gives an empty `GetBranchName()`
+and a `GetTag()` of `v1`. A repository root also has an empty branch. A
+caller that defaults both to HEAD can silently read different files.
+
+Before upgrading, check every place that selects a revision or caches a clone.
+Keep existing commit handling. For parsers that expose an explicit tag, read
+it before falling back to the default branch. The optional interface works
+with both GitHub and Azure DevOps without changing `IGitURL` implementations.
+
+```go
+func explicitTag(repo giturl.IGitURL) string {
+    if tagged, ok := repo.(interface{ GetTag() string }); ok {
+        return tagged.GetTag()
+    }
+    return ""
+}
+```
+
+- Fetch a nonempty tag as `refs/tags/<tag>`, even if a branch has the same
+  name. Report a missing tag instead of retrying against HEAD. A plain
+  `tree/v1` remains ambiguous and follows the caller's existing policy.
+- Include revision kind and name in cache keys. Keep the default branch,
+  a branch named `v1` and the tag `v1` in separate workspaces.
+- Test an explicit tag with different files from the default branch, then
+  request both through the same cache. Check the files and commit IDs.
+
+[Kubescape #7228](https://github.com/kubescape/kubescape/pull/7228) shows
+the consumer changes. For older release branches, backport equivalent
+handling before updating the dependency. A consumer pinned to an older
+parser must also update the library to recognize these GitHub tag URLs.
+
 ### Self-hosted GitLab
 
 For a self-hosted instance, pass its configured hostname and any non-default port
