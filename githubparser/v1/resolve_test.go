@@ -1,0 +1,70 @@
+package v1
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/require"
+)
+
+func TestResolveRef(t *testing.T) {
+	refs := []string{"refs/tags/feature", "refs/heads/feature/foo", "refs/tags/release/v1", "refs/heads/release/v1", "refs/tags/feature/foo/file.yaml"}
+	reversed := make([]string, len(refs))
+	for i, ref := range refs {
+		reversed[len(refs)-1-i] = ref
+	}
+	for _, tc := range []struct {
+		url, ref, branch, tag, path string
+	}{
+		{"https://github.com/o/r/tree/refs/heads/feature/foo", "refs/heads/feature/foo", "feature/foo", "", ""},
+		{"https://github.com/o/r/tree/refs/tags/release/v1/dir", "refs/tags/release/v1", "", "release/v1", "dir"},
+		{"https://github.com/o/r/tree/feature/docs", "refs/tags/feature", "", "feature", "docs"},
+		{"https://github.com/o/r/tree/feature/foo/dir", "refs/heads/feature/foo", "feature/foo", "", "dir"},
+		{"https://github.com/o/r/tree/refs/tags/feature/foo", "refs/tags/feature", "", "feature", "foo"},
+		{"https://github.com/o/r/tree/release/v1", "refs/heads/release/v1", "release/v1", "", ""},
+		{"https://github.com/o/r/blob/feature/foo/file.yaml", "refs/heads/feature/foo", "feature/foo", "", "file.yaml"},
+		{"https://github.com/o/r/raw/refs/tags/release/v1/file.yaml", "refs/tags/release/v1", "", "release/v1", "file.yaml"},
+		{"https://raw.githubusercontent.com/o/r/refs/heads/feature/foo/file.yaml", "refs/heads/feature/foo", "feature/foo", "", "file.yaml"},
+	} {
+		t.Run(tc.url, func(t *testing.T) {
+			for _, names := range [][]string{refs, reversed} {
+				gh, err := NewGitHubParserWithURL(tc.url)
+				require.NoError(t, err)
+				require.NoError(t, gh.ResolveRef(names))
+				require.Equal(t, tc.ref, gh.GetRef())
+				require.Equal(t, tc.branch, gh.GetBranchName())
+				require.Equal(t, tc.tag, gh.GetTag())
+				require.Equal(t, tc.path, gh.GetPath())
+			}
+		})
+	}
+}
+
+func TestResolveRefNoMatch(t *testing.T) {
+	gh, err := NewGitHubParserWithURL("https://github.com/o/r/blob/refs/heads/feature/foobar/file.yaml")
+	require.NoError(t, err)
+	require.Error(t, gh.ResolveRef([]string{"refs/heads/feature/foo", "refs/tags/feature/foobar", "refs/heads/feature/foobar/file.yaml"}))
+	require.Equal(t, "refs/heads/feature", gh.GetRef())
+	require.Equal(t, "foobar/file.yaml", gh.GetPath())
+	require.NoError(t, gh.ResolveRef([]string{"refs/heads/feature/foobar"}))
+	require.Equal(t, "file.yaml", gh.GetPath())
+	require.NoError(t, gh.Parse("https://github.com/o/r"))
+	require.Error(t, gh.ResolveRef(nil))
+	require.Empty(t, gh.GetRef())
+}
+
+func TestResolvedRefTreeAndCommit(t *testing.T) {
+	for ref, content := range map[string]string{"refs/heads/feature/foo": "feature-branch", "refs/tags/release/v1": "release-tag"} {
+		t.Run(ref, func(t *testing.T) {
+			gh, err := NewGitHubParserWithURL("https://github.com/o/r/tree/" + ref + "/dir")
+			require.NoError(t, err)
+			gh.gitHubAPI = &sameNamedRefsAPI{}
+			require.NoError(t, gh.ResolveRef([]string{ref}))
+			files, err := gh.ListFilesNames()
+			require.NoError(t, err)
+			require.Equal(t, []string{content + ".yaml"}, files)
+			commit, err := gh.GetLatestCommit()
+			require.NoError(t, err)
+			require.Equal(t, content+"-sha", commit.SHA)
+		})
+	}
+}

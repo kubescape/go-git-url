@@ -55,16 +55,16 @@ func (gh *GitHubURL) GetHttpCloneURL() string {
 
 // GetBranchName returns the branch, or the branch or tag that a URL such as
 // /tree/<name> names without saying which one it is. It is empty when the URL
-// names a tag by its full ref, refs/tags/<tag>. GetTag returns that tag, like in
+// names a tag by its full ref or ResolveRef selects a tag. GetTag returns that tag, like in
 // the Azure DevOps parser.
 func (gh *GitHubURL) GetBranchName() string { return gh.branch }
 
-// GetTag returns the tag when the URL names it by its full ref, refs/tags/<tag>,
+// GetTag returns the tag when explicitly named or selected by ResolveRef,
 // and "" for any other URL.
 func (gh *GitHubURL) GetTag() string { return gh.tag }
 
 // GetRef returns the revision to fetch from GitHub. When the URL names the full
-// ref (refs/heads/<branch> or refs/tags/<tag>), that ref is returned, so that a
+// ref or ResolveRef has selected one, that ref is returned, so that a
 // branch and a tag with the same name are told apart. Otherwise it is the name
 // GetBranchName returns.
 func (gh *GitHubURL) GetRef() string {

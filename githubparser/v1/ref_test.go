@@ -20,9 +20,11 @@ import (
 
 // What a bare "release" resolves to is up to GitHub; here it is the branch.
 var sameNamedRefs = map[string]string{
-	"refs/heads/release": "branch",
-	"refs/tags/release":  "tag",
-	"release":            "branch",
+	"refs/heads/feature/foo": "feature-branch",
+	"refs/tags/release/v1":   "release-tag",
+	"refs/heads/release":     "branch",
+	"refs/tags/release":      "tag",
+	"release":                "branch",
 }
 
 type sameNamedRefsAPI struct{ githubapi.MockGitHubAPI }
