@@ -124,8 +124,11 @@ func (az *AzureURL) parseHostSSH(parsedURL *url.URL) error {
 }
 func (az *AzureURL) parseHostHTTP(parsedURL *url.URL) error {
 	splittedRepo := strings.FieldsFunc(parsedURL.Path, func(c rune) bool { return c == '/' }) // trim empty fields from returned slice
-	// Azure leaves out the project when the repo has the same name: <user>/_git/<repo>
-	if len(splittedRepo) > 2 && splittedRepo[1] == "_git" {
+	// Preserve the explicit <user>/<project>/_git/<repo> interpretation
+	// when it also resembles shorthand. Azure shorthand omits a project
+	// whose name is the same as the repository: <user>/_git/<repo>.
+	explicit := len(splittedRepo) >= 4 && splittedRepo[2] == "_git"
+	if !explicit && len(splittedRepo) > 2 && splittedRepo[1] == "_git" {
 		splittedRepo = append([]string{splittedRepo[0], splittedRepo[2]}, splittedRepo[1:]...)
 	}
 	if len(splittedRepo) < 4 || splittedRepo[2] != "_git" {
