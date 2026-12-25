@@ -45,10 +45,28 @@ func NewAzureAPI(host ...string) *AzureAPI {
 	}
 }
 
+// URL.Port returns decimal digits. Compare their value without changing
+// the spelling of the URL we send to Azure.
+func effectivePort(u *url.URL) string {
+	if port := u.Port(); port != "" {
+		if digits := strings.TrimLeft(port, "0"); digits != "" {
+			return digits
+		}
+		return "0"
+	}
+	switch u.Scheme {
+	case "https":
+		return "443"
+	case "http":
+		return "80"
+	}
+	return ""
+}
+
 // Keep authenticated requests on the original HTTPS host and port.
 func checkRedirect(req *http.Request, via []*http.Request) error {
 	origin := via[0].URL
-	if req.URL.Scheme != origin.Scheme || !strings.EqualFold(apis.HostWithPort(req.URL), apis.HostWithPort(origin)) {
+	if req.URL.Scheme != origin.Scheme || !strings.EqualFold(req.URL.Hostname(), origin.Hostname()) || effectivePort(req.URL) != effectivePort(origin) {
 		return errors.New("refusing cross-origin Azure redirect")
 	}
 	// A custom CheckRedirect replaces the standard client's limit.
