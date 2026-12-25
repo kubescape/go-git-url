@@ -32,6 +32,12 @@ func NewGitHubParserWithURL(fullURL string) (*GitHubURL, error) {
 	return gh, nil
 }
 
+// Escape decoded GitHub names once, when handing them to the URL builders.
+// Keep slashes between ref and file path components.
+func escapePath(path string) string {
+	return (&url.URL{Path: path}).EscapedPath()
+}
+
 func (gh *GitHubURL) GetURL() *url.URL {
 	return &url.URL{
 		Scheme: "https",

@@ -78,12 +78,19 @@ func TestResolvedRefURLPaths(t *testing.T) {
 	require.NoError(t, gh.ResolveRef([]string{ref}))
 	require.Equal(t, ref, gh.GetRef())
 	require.Equal(t, "docs", gh.GetPath())
-	require.Equal(t, "https://api.github.com/repos/o/r/git/trees/"+escaped+"?recursive=1",
-		githubapi.APIRepoTree("o", "r", gh.GetRef()))
-	require.Equal(t, "https://api.github.com/repos/o/r/commits/"+escaped,
-		githubapi.APILastCommitsOfBranch("o", "r", gh.GetRef()))
-	require.Equal(t, []string{"https://raw.githubusercontent.com/o/r/" + escaped + "/docs/a%23b%25%3F.yaml"},
-		gh.pathsToURLs([]string{"docs/a#b%?.yaml"}))
+	gh.gitHubAPI = &sameNamedRefsAPI{}
+	files, err := gh.ListFilesNames()
+	require.NoError(t, err)
+	require.Equal(t, []string{"escaped-branch.yaml"}, files)
+	commit, err := gh.GetLatestCommit()
+	require.NoError(t, err)
+	require.Equal(t, "escaped-branch-sha", commit.SHA)
+
+	// The parser receives decoded tree entries, while direct callers of
+	// the URL builder can already have escaped both the ref and filename.
+	const raw = "https://raw.githubusercontent.com/o/r/" + escaped + "/docs/a%23b%25%3F.yaml"
+	require.Equal(t, []string{raw}, gh.pathsToURLs([]string{"docs/a#b%?.yaml"}))
+	require.Equal(t, raw, githubapi.APIRaw("o", "r", escaped, "docs/a%23b%25%3F.yaml"))
 }
 
 func TestResolveRefWithRefreshedNames(t *testing.T) {

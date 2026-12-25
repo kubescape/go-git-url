@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"net/url"
 
 	"github.com/kubescape/go-git-url/apis"
 )
@@ -89,19 +88,14 @@ func (gh *GitHubAPI) GetFileLatestCommit(owner, repo, branch, fullPath string, h
 	return data, nil
 }
 
-// Preserve the slashes in qualified refs and file paths.
-func escapePath(path string) string {
-	return (&url.URL{Path: path}).EscapedPath()
-}
-
-// APIRepoTree builds the tree URL from a decoded revision name.
+// APIRepoTree github tree api
 func APIRepoTree(owner, repo, branch string) string {
-	return fmt.Sprintf("https://api.%s/repos/%s/%s/git/trees/%s?recursive=1", DEFAULT_HOST, owner, repo, escapePath(branch))
+	return fmt.Sprintf("https://api.%s/repos/%s/%s/git/trees/%s?recursive=1", DEFAULT_HOST, owner, repo, branch)
 }
 
-// APIRaw builds a raw URL from the decoded revision and file path.
+// APIRaw github raw file api
 func APIRaw(owner, repo, branch, path string) string {
-	return fmt.Sprintf("https://%s/%s/%s/%s/%s", RAW_HOST, owner, repo, escapePath(branch), escapePath(path))
+	return fmt.Sprintf("https://%s/%s/%s/%s/%s", RAW_HOST, owner, repo, branch, path)
 }
 
 // APIDefaultBranch github repo metadata api
@@ -114,12 +108,12 @@ func APILastCommits(owner, repo string) string {
 	return fmt.Sprintf("https://api.%s/repos/%s/%s/commits", DEFAULT_HOST, owner, repo)
 }
 
-// APILastCommitsOfBranch builds the commit URL from a decoded revision name.
+// APILastCommitsOfBranch github last commit of specific branch api
 func APILastCommitsOfBranch(owner, repo, branch string) string {
-	return fmt.Sprintf("%s/%s", APILastCommits(owner, repo), escapePath(branch))
+	return fmt.Sprintf("%s/%s", APILastCommits(owner, repo), branch)
 }
 
-// APILastCommitsOfPath takes a decoded revision name and a query-escaped path.
+// APILastCommitsOfPath github last commit of specific branch api
 func APILastCommitsOfPath(owner, repo, branch, path string) string {
 	return fmt.Sprintf("%s?path=%s", APILastCommitsOfBranch(owner, repo, branch), path)
 }
