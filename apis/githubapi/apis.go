@@ -89,20 +89,19 @@ func (gh *GitHubAPI) GetFileLatestCommit(owner, repo, branch, fullPath string, h
 	return data, nil
 }
 
-// Git refs are decoded names. Escape URL delimiters but preserve slashes
-// between components of a qualified ref.
-func escapeRef(ref string) string {
-	return (&url.URL{Path: ref}).EscapedPath()
+// Preserve the slashes in qualified refs and file paths.
+func escapePath(path string) string {
+	return (&url.URL{Path: path}).EscapedPath()
 }
 
-// APIRepoTree github tree api
+// APIRepoTree builds the tree URL from a decoded revision name.
 func APIRepoTree(owner, repo, branch string) string {
-	return fmt.Sprintf("https://api.%s/repos/%s/%s/git/trees/%s?recursive=1", DEFAULT_HOST, owner, repo, escapeRef(branch))
+	return fmt.Sprintf("https://api.%s/repos/%s/%s/git/trees/%s?recursive=1", DEFAULT_HOST, owner, repo, escapePath(branch))
 }
 
-// APIRaw github raw file api
+// APIRaw builds a raw URL from the decoded revision and file path.
 func APIRaw(owner, repo, branch, path string) string {
-	return fmt.Sprintf("https://%s/%s/%s/%s/%s", RAW_HOST, owner, repo, escapeRef(branch), path)
+	return fmt.Sprintf("https://%s/%s/%s/%s/%s", RAW_HOST, owner, repo, escapePath(branch), escapePath(path))
 }
 
 // APIDefaultBranch github repo metadata api
@@ -115,12 +114,12 @@ func APILastCommits(owner, repo string) string {
 	return fmt.Sprintf("https://api.%s/repos/%s/%s/commits", DEFAULT_HOST, owner, repo)
 }
 
-// APILastCommitsOfBranch github last commit of specific branch api
+// APILastCommitsOfBranch builds the commit URL from a decoded revision name.
 func APILastCommitsOfBranch(owner, repo, branch string) string {
-	return fmt.Sprintf("%s/%s", APILastCommits(owner, repo), escapeRef(branch))
+	return fmt.Sprintf("%s/%s", APILastCommits(owner, repo), escapePath(branch))
 }
 
-// APILastCommitsOfPath github last commit of specific branch api
+// APILastCommitsOfPath takes a decoded revision name and a query-escaped path.
 func APILastCommitsOfPath(owner, repo, branch, path string) string {
 	return fmt.Sprintf("%s?path=%s", APILastCommitsOfBranch(owner, repo, branch), path)
 }

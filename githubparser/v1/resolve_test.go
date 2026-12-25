@@ -82,8 +82,8 @@ func TestResolvedRefURLPaths(t *testing.T) {
 		githubapi.APIRepoTree("o", "r", gh.GetRef()))
 	require.Equal(t, "https://api.github.com/repos/o/r/commits/"+escaped,
 		githubapi.APILastCommitsOfBranch("o", "r", gh.GetRef()))
-	require.Equal(t, []string{"https://raw.githubusercontent.com/o/r/" + escaped + "/docs/file.yaml"},
-		gh.pathsToURLs([]string{"docs/file.yaml"}))
+	require.Equal(t, []string{"https://raw.githubusercontent.com/o/r/" + escaped + "/docs/a%23b%25%3F.yaml"},
+		gh.pathsToURLs([]string{"docs/a#b%?.yaml"}))
 }
 
 func TestResolveRefWithRefreshedNames(t *testing.T) {

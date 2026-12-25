@@ -132,3 +132,9 @@ raw links. Explicit `refs/heads/` and `refs/tags/` restrict the search. If
 an unqualified name matches both, the branch wins. A missing match returns
 an error without changing the parser. Skip resolution for repository roots
 and commit IDs.
+
+When upgrading direct callers of `githubapi.APIRepoTree`, `APIRaw`,
+`APILastCommitsOfBranch` or `APILastCommitsOfPath`, pass the decoded revision
+name. Pass a decoded file path to `APIRaw` too. These helpers now escape
+the URL path, so a pre-encoded `%23` would become `%2523`. Pass a literal
+`#` instead. The GitHub parser already supplies decoded names.
