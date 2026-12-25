@@ -137,3 +137,10 @@ Supply the ref names exactly as Git advertises them, without URL encoding.
 The parser escapes the resolved name and filenames when constructing
 requests. Direct callers of the low-level `githubapi` URL builders should
 continue to supply URL-escaped path data.
+
+When upgrading, remove any URL escaping before calling GitHub's
+`SetBranchName` or `SetPath`, even if you do not call `ResolveRef`. Pass
+`feature/a#1` and `docs/100%.yaml` directly. The parser encodes them as
+`feature/a%231` and `docs/100%25.yaml` in requests. If your input comes
+from a URL, use its decoded path. A literal `%23` in a Git name stays
+distinct from `#`.

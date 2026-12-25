@@ -82,10 +82,16 @@ func (gh *GitHubURL) GetRef() string {
 
 func (gh *GitHubURL) SetOwnerName(o string) { gh.owner = o }
 func (gh *GitHubURL) SetRepoName(r string)  { gh.repo = r }
+
+// SetBranchName takes a decoded Git branch name. The parser escapes it
+// when constructing request URLs, including when ResolveRef is not used.
 func (gh *GitHubURL) SetBranchName(branch string) {
 	gh.branch = branch
 	gh.tag, gh.ref, gh.refNamespace = "", "", "" // the name set here is not qualified
 }
+
+// SetPath takes a decoded repository path. A literal percent sign is part
+// of the filename and is escaped when constructing the raw file URL.
 func (gh *GitHubURL) SetPath(p string)      { gh.path = p }
 func (gh *GitHubURL) SetToken(token string) { gh.token = token }
 

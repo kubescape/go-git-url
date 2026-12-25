@@ -111,3 +111,21 @@ func TestResolveRefWithRefreshedNames(t *testing.T) {
 	require.Equal(t, "refs/tags/feature", gh.GetRef())
 	require.Equal(t, "foo/docs", gh.GetPath())
 }
+
+func TestDecodedOverridesWithoutResolveRef(t *testing.T) {
+	gh, err := NewGitHubParserWithURL("https://github.com/o/r/blob/main/file.yaml")
+	require.NoError(t, err)
+	gh.SetBranchName("feature/a#1")
+	gh.SetPath("docs/100%.yaml")
+	files, err := gh.ListFilesNames()
+	require.NoError(t, err)
+	require.Equal(t, []string{"docs/100%.yaml"}, files)
+	require.Equal(t, []string{"https://raw.githubusercontent.com/o/r/feature/a%231/docs/100%25.yaml"}, gh.pathsToURLs(files))
+
+	// A percent sequence can be part of a literal Git name.
+	gh.SetBranchName("feature/a%231")
+	gh.SetPath("docs/a%23b")
+	files, err = gh.ListFilesNames()
+	require.NoError(t, err)
+	require.Equal(t, []string{"https://raw.githubusercontent.com/o/r/feature/a%25231/docs/a%2523b"}, gh.pathsToURLs(files))
+}
