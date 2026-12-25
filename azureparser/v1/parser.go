@@ -62,7 +62,7 @@ func (az *AzureURL) GetRepoName() string    { return az.repo }
 func (az *AzureURL) GetPath() string        { return az.path }
 func (az *AzureURL) GetToken() string       { return az.token }
 func (az *AzureURL) GetHttpCloneURL() string {
-	return fmt.Sprintf("https://%s/%s/%s/_git/%s", az.GetHostName(), az.GetOwnerName(), az.GetProjectName(), az.GetRepoName())
+	return az.GetURL().String()
 }
 
 func (az *AzureURL) SetOwnerName(o string)         { az.owner = o }
@@ -119,6 +119,10 @@ func (az *AzureURL) parseHostSSH(parsedURL *url.URL) error {
 }
 func (az *AzureURL) parseHostHTTP(parsedURL *url.URL) error {
 	splittedRepo := strings.FieldsFunc(parsedURL.Path, func(c rune) bool { return c == '/' }) // trim empty fields from returned slice
+	// Azure leaves out the project when the repo has the same name: <user>/_git/<repo>
+	if len(splittedRepo) > 2 && splittedRepo[1] == "_git" {
+		splittedRepo = append([]string{splittedRepo[0], splittedRepo[2]}, splittedRepo[1:]...)
+	}
 	if len(splittedRepo) < 4 || splittedRepo[2] != "_git" {
 		return fmt.Errorf("expecting <user>/<project>/_git/<repo> in url path, received: '%s'", parsedURL.Path)
 	}
