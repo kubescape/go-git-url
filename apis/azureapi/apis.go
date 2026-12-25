@@ -143,6 +143,12 @@ func APIRaw(owner, project, repo, branch, path string) string {
 	return apiRaw(DEV_HOST, owner, project, repo, branch, path)
 }
 
+// APIRawAtCommit uses Git Items because filecontents has no revision type.
+func APIRawAtCommit(owner, project, repo, sha, path string) string {
+	return fmt.Sprintf("https://%s/%s/%s/_apis/git/repositories/%s/items?path=%s&versionDescriptor.version=%s&versionDescriptor.versionType=commit&download=true&api-version=7.1",
+		DEV_HOST, url.PathEscape(owner), url.PathEscape(project), url.PathEscape(repo), url.QueryEscape(path), url.QueryEscape(sha))
+}
+
 // APIDefaultBranch Azure repo metadata api
 // API Ref: https://learn.microsoft.com/en-us/rest/api/azure/devops/git/stats/list?view=azure-devops-rest-4.1&tabs=HTTP
 // Example: https://dev.azure.com/anubhav06/k8s-example/_apis/git/repositories/k8s-example/stats/branches?api-version=4.1
