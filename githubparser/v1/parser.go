@@ -78,7 +78,7 @@ func (gh *GitHubURL) SetOwnerName(o string) { gh.owner = o }
 func (gh *GitHubURL) SetRepoName(r string)  { gh.repo = r }
 func (gh *GitHubURL) SetBranchName(branch string) {
 	gh.branch = branch
-	gh.tag, gh.ref = "", "" // the name set here is not qualified
+	gh.tag, gh.ref, gh.refNamespace = "", "", "" // the name set here is not qualified
 }
 func (gh *GitHubURL) SetPath(p string)      { gh.path = p }
 func (gh *GitHubURL) SetToken(token string) { gh.token = token }
@@ -92,6 +92,7 @@ func (gh *GitHubURL) Parse(fullURL string) error {
 
 	// Drop what an earlier URL left, so a reused parser describes only this one
 	gh.branch, gh.tag, gh.ref, gh.path, gh.isFile = "", "", "", "", false
+	gh.refNamespace = ""
 
 	// Hostname, not Host, so that a URL with an explicit port is still recognized
 	isRawHost := parsedURL.Hostname() == githubapi.RAW_HOST
@@ -143,7 +144,8 @@ func (gh *GitHubURL) Parse(fullURL string) error {
 	// ref is kept for GetRef.
 	if len(splittedRepo) > index+2 && splittedRepo[index] == "refs" &&
 		(splittedRepo[index+1] == "heads" || splittedRepo[index+1] == "tags") {
-		gh.ref = strings.Join(splittedRepo[index:index+3], "/")
+		gh.refNamespace = "refs/" + splittedRepo[index+1] + "/"
+		gh.ref = gh.refNamespace + splittedRepo[index+2]
 		index += 2
 		if splittedRepo[index-1] == "tags" {
 			gh.tag = splittedRepo[index]

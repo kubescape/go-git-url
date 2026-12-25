@@ -3,6 +3,7 @@ package v1
 import (
 	"testing"
 
+	"github.com/kubescape/go-git-url/apis/githubapi"
 	"github.com/stretchr/testify/require"
 )
 
@@ -67,4 +68,39 @@ func TestResolvedRefTreeAndCommit(t *testing.T) {
 			require.Equal(t, content+"-sha", commit.SHA)
 		})
 	}
+}
+
+func TestResolvedRefURLPaths(t *testing.T) {
+	const ref = "refs/heads/feature/foo%zz#1"
+	const escaped = "refs/heads/feature/foo%25zz%231"
+	gh, err := NewGitHubParserWithURL("https://github.com/o/r/tree/feature/foo%25zz%231/docs")
+	require.NoError(t, err)
+	require.NoError(t, gh.ResolveRef([]string{ref}))
+	require.Equal(t, ref, gh.GetRef())
+	require.Equal(t, "docs", gh.GetPath())
+	require.Equal(t, "https://api.github.com/repos/o/r/git/trees/"+escaped+"?recursive=1",
+		githubapi.APIRepoTree("o", "r", gh.GetRef()))
+	require.Equal(t, "https://api.github.com/repos/o/r/commits/"+escaped,
+		githubapi.APILastCommitsOfBranch("o", "r", gh.GetRef()))
+	require.Equal(t, []string{"https://raw.githubusercontent.com/o/r/" + escaped + "/docs/file.yaml"},
+		gh.pathsToURLs([]string{"docs/file.yaml"}))
+}
+
+func TestResolveRefWithRefreshedNames(t *testing.T) {
+	gh, err := NewGitHubParserWithURL("https://github.com/o/r/tree/feature/foo/docs")
+	require.NoError(t, err)
+	refs := []string{"refs/tags/feature"}
+	require.NoError(t, gh.ResolveRef(refs))
+	require.Equal(t, "feature", gh.GetTag())
+
+	refs = append(refs, "refs/heads/feature/foo")
+	require.NoError(t, gh.ResolveRef(refs))
+	require.Equal(t, "refs/heads/feature/foo", gh.GetRef())
+	require.Empty(t, gh.GetTag())
+	require.Equal(t, "docs", gh.GetPath())
+
+	require.NoError(t, gh.Parse("https://github.com/o/r/tree/refs/tags/feature/foo/docs"))
+	require.NoError(t, gh.ResolveRef(refs))
+	require.Equal(t, "refs/tags/feature", gh.GetRef())
+	require.Equal(t, "foo/docs", gh.GetPath())
 }

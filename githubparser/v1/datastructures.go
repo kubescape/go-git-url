@@ -13,5 +13,7 @@ type GitHubURL struct {
 	token  string // github token
 	isFile bool   // is the URL is pointing to a file or not
 
-	gitHubAPI githubapi.IGitHubAPI
+	// Only the namespace supplied by the URL constrains later resolutions.
+	refNamespace string
+	gitHubAPI    githubapi.IGitHubAPI
 }

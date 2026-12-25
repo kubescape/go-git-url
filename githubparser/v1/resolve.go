@@ -12,7 +12,8 @@ import (
 // The longest matching name wins. Explicit namespaces are binding. For a
 // short name shared by a branch and a tag, prefer the branch. A file URL
 // must leave at least one component for the file. No match leaves the
-// parser unchanged and returns an error.
+// parser unchanged and returns an error. You can resolve again with a
+// refreshed list. Only a namespace specified in the URL restricts it.
 func (gh *GitHubURL) ResolveRef(refs []string) error {
 	const heads, tags = "refs/heads/", "refs/tags/"
 	name := gh.branch
@@ -28,11 +29,14 @@ func (gh *GitHubURL) ResolveRef(refs []string) error {
 
 	var best, bestRef string
 	for _, ref := range refs {
+		if !strings.HasPrefix(ref, gh.refNamespace) {
+			continue
+		}
 		var candidate string
 		switch {
-		case strings.HasPrefix(ref, heads) && !strings.HasPrefix(gh.ref, tags):
+		case strings.HasPrefix(ref, heads):
 			candidate = strings.TrimPrefix(ref, heads)
-		case strings.HasPrefix(ref, tags) && !strings.HasPrefix(gh.ref, heads):
+		case strings.HasPrefix(ref, tags):
 			candidate = strings.TrimPrefix(ref, tags)
 		default:
 			continue
