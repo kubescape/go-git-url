@@ -421,7 +421,7 @@ func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) {
 }
 
 func TestUnsupportedProviderHosts(t *testing.T) {
-	for _, host := range []string{"git.kernel.org", "containsgitlab.example", "notazure.com", "other.azure.com"} {
+	for _, host := range []string{"git.kernel.org", "containsgitlab.example", "notazure.com", "other.azure.com", "notbitbucket.org"} {
 		t.Run(host, func(t *testing.T) {
 			url := "https://" + host + "/org/project/_git/repo"
 			want := fmt.Sprintf("repository host '%s' not supported", host)
