@@ -1,6 +1,7 @@
 package azureapi
 
 import (
+	"net/http"
 	"net/url"
 	"testing"
 
@@ -36,4 +37,35 @@ func TestQueryValuesAreEscaped(t *testing.T) {
 	u, err = url.Parse(APILastCommitsOfPath("o", "p", "r", branch, path))
 	require.NoError(t, err)
 	assert.Equal(t, path, u.Query().Get("searchCriteria.itemPath"))
+}
+
+func TestRedirectComparesEffectivePorts(t *testing.T) {
+	for _, tc := range []struct {
+		from, to string
+		allowed  bool
+	}{
+		{"https://dev.azure.com:08443", "https://DEV.azure.com:8443", true},
+		{"https://dev.azure.com:00443", "https://dev.azure.com", true},
+		{"https://dev.azure.com:08443", "https://dev.azure.com:8444", false},
+		{"https://dev.azure.com:08443", "http://dev.azure.com:8443", false},
+		{"https://dev.azure.com", "https://other.azure.com:443", false},
+		{"https://dev.azure.com:000", "https://dev.azure.com", false},
+	} {
+		t.Run(tc.from+" to "+tc.to, func(t *testing.T) {
+			from, err := http.NewRequest(http.MethodGet, tc.from, nil)
+			require.NoError(t, err)
+			to, err := http.NewRequest(http.MethodGet, tc.to, nil)
+			require.NoError(t, err)
+			err = checkRedirect(to, []*http.Request{from})
+			if tc.allowed {
+				require.NoError(t, err)
+			} else {
+				require.Error(t, err)
+			}
+		})
+	}
+}
+
+func TestAzureClientHasTimeout(t *testing.T) {
+	require.True(t, NewAzureAPI().httpClient.Timeout > 0, "Azure requests need a finite timeout")
 }
