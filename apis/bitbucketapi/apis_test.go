@@ -32,6 +32,30 @@ func bitBucketAPIReturning(body string) *BitBucketAPI {
 	return api
 }
 
+type endpointAwareRoundTripper struct {
+	requestedURLs []string
+}
+
+func (s *endpointAwareRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
+	s.requestedURLs = append(s.requestedURLs, req.URL.String())
+
+	body := `{"type":"repository"}`
+	switch req.URL.Path {
+	case "/!api/2.0/repositories/atlassian/atlaskit-mk-2":
+		body = `{"mainbranch":{"name":"master","type":"branch"},"type":"repository"}`
+	case "/!api/2.0/repositories/atlassian/atlaskit-mk-2/branching-model":
+		body = `{"development":{"name":"develop"},"type":"branchingmodel"}`
+	}
+
+	return &http.Response{
+		StatusCode: http.StatusOK,
+		Status:     "200 OK",
+		Body:       io.NopCloser(strings.NewReader(body)),
+		Header:     http.Header{},
+		Request:    req,
+	}, nil
+}
+
 func TestGetLatestCommitNoValues(t *testing.T) {
 	// a paged endpoint answers with an empty values array rather than an error
 	commit, err := bitBucketAPIReturning(`{"values":[],"pagelen":10}`).GetLatestCommit("matthyx", "ks-testing-public", "main", &Headers{})
@@ -78,4 +102,16 @@ func TestGetDefaultBranchNameMissingMainBranch(t *testing.T) {
 
 	assert.Error(t, err)
 	assert.Empty(t, branch)
+}
+
+func TestGetDefaultBranchNameUsesRepositoryEndpoint(t *testing.T) {
+	transport := &endpointAwareRoundTripper{}
+	api := NewBitBucketAPI()
+	api.httpClient = &http.Client{Transport: transport}
+
+	branch, err := api.GetDefaultBranchName("atlassian", "atlaskit-mk-2", &Headers{})
+
+	assert.NoError(t, err)
+	assert.Equal(t, "master", branch)
+	assert.Equal(t, []string{APIRepo("atlassian", "atlaskit-mk-2")}, transport.requestedURLs)
 }
