@@ -31,7 +31,7 @@ func (gh *GitHubURL) GetTree() (*githubapi.Tree, error) {
 		}
 	}
 
-	repoTree, err := gh.gitHubAPI.GetRepoTree(gh.GetOwnerName(), gh.GetRepoName(), gh.GetRef(), gh.headers())
+	repoTree, err := gh.gitHubAPI.GetRepoTree(gh.GetOwnerName(), gh.GetRepoName(), escapePath(gh.GetRef()), gh.headers())
 	if err != nil {
 		return repoTree, fmt.Errorf("failed to get repo tree. reason: %s", err.Error())
 	}

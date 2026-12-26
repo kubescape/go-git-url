@@ -111,3 +111,44 @@ extensions := []string{"yaml", "json"}
 files, err := gitURL.DownloadFilesWithExtension(extensions)
 
 ```	 
+
+### GitHub branches and tags with slashes
+
+Parsing is offline. In `tree/feature/foo/docs`, the parser initially sees
+`feature` as the revision and `foo/docs` as the path. To distinguish a branch
+called `feature/foo` from a directory called `foo`, pass the repository's
+full branch and tag names to `ResolveRef` on the GitHub parser before using
+the getters, listing files or fetching a commit.
+
+```go
+// import github "github.com/kubescape/go-git-url/githubparser/v1"
+repo, err := github.NewGitHubParserWithURL("https://github.com/o/r/tree/feature/foo/docs")
+if err != nil {
+    return err
+}
+refs := []string{"refs/tags/feature", "refs/heads/feature/foo"}
+if err := repo.ResolveRef(refs); err != nil {
+    return err
+}
+// repo.GetRef() == "refs/heads/feature/foo", repo.GetPath() == "docs"
+```
+
+Use a complete, current list, for example the second column of
+`git ls-remote --refs --heads --tags <remote>`. The resolver makes no requests.
+It chooses the longest whole name that fits, keeping a filename for blob and
+raw links. Explicit `refs/heads/` and `refs/tags/` restrict the search. If
+an unqualified name matches both, the branch wins. A missing match returns
+an error without changing the parser. Skip resolution for repository roots
+and commit IDs.
+
+Supply the ref names exactly as Git advertises them, without URL encoding.
+The parser escapes the resolved name and filenames when constructing
+requests. Direct callers of the low-level `githubapi` URL builders should
+continue to supply URL-escaped path data.
+
+When upgrading, remove any URL escaping before calling GitHub's
+`SetBranchName` or `SetPath`, even if you do not call `ResolveRef`. Pass
+`feature/a#1` and `docs/100%.yaml` directly. The parser encodes them as
+`feature/a%231` and `docs/100%25.yaml` in requests. If your input comes
+from a URL, use its decoded path. A literal `%23` in a Git name stays
+distinct from `#`.

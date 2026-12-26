@@ -18,7 +18,7 @@ func (gh *GitHubURL) GetLatestCommit() (*apis.Commit, error) {
 		}
 	}
 
-	c, err := gh.gitHubAPI.GetLatestCommit(gh.GetOwnerName(), gh.GetRepoName(), gh.GetRef(), gh.headers())
+	c, err := gh.gitHubAPI.GetLatestCommit(gh.GetOwnerName(), gh.GetRepoName(), escapePath(gh.GetRef()), gh.headers())
 	if err != nil {
 		return nil, fmt.Errorf("failed to get latest commit. reason: %s", err.Error())
 	}
