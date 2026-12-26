@@ -136,6 +136,9 @@ func TestSameNamedBranchAndTagClone(t *testing.T) {
 		assert.NoError(t, err, out)
 	}
 	mustGit("init")
+	// The first branch is named here, since "git init" takes its name from the
+	// init.defaultBranch of the user. A user's "release" made the checkout fail.
+	mustGit("symbolic-ref", "HEAD", "refs/heads/main")
 	commit("from the tag")
 	mustGit("tag", "release")
 	mustGit("checkout", "-b", "release")
