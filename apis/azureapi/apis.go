@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/kubescape/go-git-url/apis"
 )
@@ -40,8 +41,12 @@ func NewAzureAPI(host ...string) *AzureAPI {
 	}
 
 	return &AzureAPI{
-		host:       apiHost,
-		httpClient: &http.Client{CheckRedirect: checkRedirect},
+		host: apiHost,
+		httpClient: &http.Client{
+			CheckRedirect: checkRedirect,
+			// Allow for large recursive trees, but bound each request including its body.
+			Timeout: 2 * time.Minute,
+		},
 	}
 }
 
@@ -72,6 +77,10 @@ func checkRedirect(req *http.Request, via []*http.Request) error {
 	// A custom CheckRedirect replaces the standard client's limit.
 	if len(via) >= 10 {
 		return errors.New("stopped after 10 redirects")
+	}
+	// Go 1.19 can drop Authorization when an equivalent port is spelled differently.
+	if auth := via[0].Header.Get("Authorization"); auth != "" {
+		req.Header.Set("Authorization", auth)
 	}
 	return nil
 }

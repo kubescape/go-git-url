@@ -301,17 +301,19 @@ func TestDownloadRedirectsStayOnTreeOrigin(t *testing.T) {
 	transport := http.DefaultTransport
 	t.Cleanup(func() { http.DefaultTransport = transport })
 	http.DefaultTransport = roundTripperFunc(func(r *http.Request) (*http.Response, error) {
-		require.Equal(t, origin, r.URL.Scheme+"://"+r.URL.Host)
-		// Follow a same-origin tree redirect, then reject a file redirect to a different port.
+		// A different spelling of the same port must preserve authentication.
 		if r.URL.Path == "/tree" {
+			require.Equal(t, "dev.azure.com:08443", r.URL.Host)
+			require.NotEmpty(t, r.Header.Get("Authorization"))
 			return &http.Response{
 				StatusCode: http.StatusOK,
 				Body:       io.NopCloser(strings.NewReader(`{"value":[{"gitObjectType":"blob","path":"/a.yaml"}]}`)),
 			}, nil
 		}
+		require.Equal(t, origin, r.URL.Scheme+"://"+r.URL.Host)
 		location := "https://dev.azure.com:9443/a.yaml"
 		if r.URL.Query().Has("recursionLevel") {
-			location = "/tree"
+			location = "https://dev.azure.com:08443/tree"
 		}
 		return &http.Response{
 			StatusCode: http.StatusFound,

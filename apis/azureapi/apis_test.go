@@ -65,3 +65,7 @@ func TestRedirectComparesEffectivePorts(t *testing.T) {
 		})
 	}
 }
+
+func TestAzureClientHasTimeout(t *testing.T) {
+	require.True(t, NewAzureAPI().httpClient.Timeout > 0, "Azure requests need a finite timeout")
+}
