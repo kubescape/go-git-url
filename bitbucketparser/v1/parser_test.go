@@ -111,3 +111,24 @@ func TestNewGitHubParserWithURL(t *testing.T) {
 		assert.Equal(t, "", gl.GetPath())
 	}
 }
+
+func TestIsHostBitBucket(t *testing.T) {
+	tests := []struct {
+		host string
+		want bool
+	}{
+		{"bitbucket.org", true},
+		{"Bitbucket.org", true},
+		{"www.bitbucket.org", true},
+		{"altssh.bitbucket.org", true},
+		{"notbitbucket.org", false},
+		{"bitbucket.org.example.com", false},
+		{"bitbucket.example.org", false},
+		{"", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.host, func(t *testing.T) {
+			assert.Equal(t, tt.want, IsHostBitBucket(tt.host))
+		})
+	}
+}

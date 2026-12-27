@@ -42,7 +42,12 @@ func (gl *BitBucketURL) GetURL() *url.URL {
 	}
 }
 
-func IsHostBitBucket(host string) bool { return strings.HasSuffix(host, HOST) }
+// IsHostBitBucket reports whether host is bitbucket.org or one of its subdomains,
+// such as www.bitbucket.org or altssh.bitbucket.org.
+func IsHostBitBucket(host string) bool {
+	host = strings.ToLower(host)
+	return host == HOST || strings.HasSuffix(host, "."+HOST)
+}
 
 func (gl *BitBucketURL) GetProvider() string    { return apis.ProviderBitBucket.String() }
 func (gl *BitBucketURL) GetHostName() string    { return gl.host }
