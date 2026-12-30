@@ -40,6 +40,7 @@ func (gh *GitHubURL) GetURL() *url.URL {
 	}
 }
 func IsHostGitHub(host string) bool {
+	host = strings.ToLower(host)
 	return host == githubapi.DEFAULT_HOST || host == githubapi.RAW_HOST || host == githubapi.SUBDOMAIN_HOST
 }
 
@@ -94,7 +95,7 @@ func (gh *GitHubURL) Parse(fullURL string) error {
 	gh.branch, gh.tag, gh.ref, gh.path, gh.isFile = "", "", "", "", false
 
 	// Hostname, not Host, so that a URL with an explicit port is still recognized
-	isRawHost := parsedURL.Hostname() == githubapi.RAW_HOST
+	isRawHost := strings.EqualFold(parsedURL.Hostname(), githubapi.RAW_HOST)
 	if isRawHost {
 		gh.isFile = true
 	}
