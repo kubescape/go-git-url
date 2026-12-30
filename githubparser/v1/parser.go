@@ -84,6 +84,17 @@ func (gh *GitHubURL) SetBranchName(branch string) {
 func (gh *GitHubURL) SetPath(p string)      { gh.path = p }
 func (gh *GitHubURL) SetToken(token string) { gh.token = token }
 
+// escapePath escapes a branch, a tag or a file path for the githubapi URL
+// builders, which put their arguments in the URL as they are. The names kept in
+// the parser are decoded, so each is escaped once, here. The slashes are kept.
+func escapePath(path string) string {
+	segments := strings.Split(path, "/")
+	for i := range segments {
+		segments[i] = url.PathEscape(segments[i])
+	}
+	return strings.Join(segments, "/")
+}
+
 // Parse URL
 func (gh *GitHubURL) Parse(fullURL string) error {
 	parsedURL, err := giturl.Parse(fullURL)
