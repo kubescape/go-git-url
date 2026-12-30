@@ -448,6 +448,23 @@ func TestAzureKnownHosts(t *testing.T) {
 	}
 }
 
+func TestGitHubKnownHosts(t *testing.T) {
+	for _, remote := range []string{
+		"https://GitHub.com/org/repo",
+		"https://WWW.GitHub.com/org/repo",
+		"git@GitHub.com:org/repo.git",
+		"https://Raw.GithubUserContent.com/org/repo/main/file.yaml",
+	} {
+		repo, err := NewGitURL(remote)
+		if assert.NoError(t, err, remote) {
+			assert.Equal(t, "github", repo.GetProvider())
+			assert.Equal(t, "https://github.com/org/repo", repo.GetURL().String())
+		}
+		_, err = NewGitAPI(remote)
+		assert.NoError(t, err, remote)
+	}
+}
+
 func TestReparseUnsupportedHost(t *testing.T) {
 	for _, url := range []string{"https://gitlab.com/org/repo", "https://dev.azure.com/org/project/_git/repo"} {
 		repo, err := NewGitAPI(url)
