@@ -71,7 +71,7 @@ func (az *AzureURL) GetHttpCloneURL() string {
 func (az *AzureURL) SetOwnerName(o string)         { az.owner = o }
 func (az *AzureURL) SetProjectName(project string) { az.project = project }
 func (az *AzureURL) SetRepoName(r string)          { az.repo = r }
-func (az *AzureURL) SetBranchName(branch string)   { az.branch, az.isCommit = branch, false }
+func (az *AzureURL) SetBranchName(branch string)   { az.branch, az.isCommit, az.tag = branch, false, "" }
 func (az *AzureURL) SetTag(tag string)             { az.tag = tag }
 func (az *AzureURL) SetPath(p string)              { az.path = p }
 func (az *AzureURL) SetToken(token string)         { az.token = token }
@@ -88,7 +88,7 @@ func (az *AzureURL) Parse(fullURL string) error {
 	// A rejected URL must not clear an existing commit pin.
 	next := *az
 	next.SetBranchName("")
-	next.tag, next.path = "", ""
+	next.path = ""
 	host := strings.ToLower(apis.HostWithPort(parsedURL))
 	if strings.EqualFold(parsedURL.Hostname(), azureapi.SSH_DEV_HOST) {
 		host = strings.TrimPrefix(host, "ssh.")

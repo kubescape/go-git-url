@@ -24,6 +24,10 @@ type IAzureAPI interface {
 	// GetRepoTreeOfCommit and GetCommit read a commit SHA, the methods above a branch
 	GetRepoTreeOfCommit(owner, project, repo, sha string, headers *Headers) (*Tree, error)
 	GetCommit(owner, project, repo, sha string, headers *Headers) (*Commit, error)
+
+	// GetRepoTreeOfTag and GetCommitOfTag read a tag
+	GetRepoTreeOfTag(owner, project, repo, tag string, headers *Headers) (*Tree, error)
+	GetCommitOfTag(owner, project, repo, tag string, headers *Headers) (*Commit, error)
 }
 
 type AzureAPI struct {
@@ -50,6 +54,11 @@ func (az *AzureAPI) GetRepoTree(owner, project, repo, branch string, headers *He
 // GetRepoTreeOfCommit get the repo tree at a commit SHA
 func (az *AzureAPI) GetRepoTreeOfCommit(owner, project, repo, sha string, headers *Headers) (*Tree, error) {
 	return az.getTree(apiRepoTreeOfCommit(az.apiHost(), owner, project, repo, sha), headers)
+}
+
+// GetRepoTreeOfTag get the repo tree at a tag
+func (az *AzureAPI) GetRepoTreeOfTag(owner, project, repo, tag string, headers *Headers) (*Tree, error) {
+	return az.getTree(apiRepoTreeOfTag(az.apiHost(), owner, project, repo, tag), headers)
 }
 
 func (az *AzureAPI) getTree(treeAPI string, headers *Headers) (*Tree, error) {
@@ -96,6 +105,11 @@ func (az *AzureAPI) GetLatestCommit(owner, project, repo, branch string, headers
 // GetCommit get the commit with the given SHA
 func (az *AzureAPI) GetCommit(owner, project, repo, sha string, headers *Headers) (*Commit, error) {
 	return az.getCommit(apiCommit(az.apiHost(), owner, project, repo, sha), headers)
+}
+
+// GetCommitOfTag get the commit a tag points to
+func (az *AzureAPI) GetCommitOfTag(owner, project, repo, tag string, headers *Headers) (*Commit, error) {
+	return az.getCommit(apiCommitOfTag(az.apiHost(), owner, project, repo, tag), headers)
 }
 
 func (az *AzureAPI) getCommit(commitsAPI string, headers *Headers) (*Commit, error) {
@@ -145,8 +159,17 @@ func APIRaw(owner, project, repo, branch, path string) string {
 
 // APIRawAtCommit uses Git Items because filecontents has no revision type.
 func APIRawAtCommit(owner, project, repo, sha, path string) string {
-	return fmt.Sprintf("https://%s/%s/%s/_apis/git/repositories/%s/items?path=%s&versionDescriptor.version=%s&versionDescriptor.versionType=commit&download=true&api-version=7.1",
-		DEV_HOST, url.PathEscape(owner), url.PathEscape(project), url.PathEscape(repo), url.QueryEscape(path), url.QueryEscape(sha))
+	return apiRawItem(owner, project, repo, sha, "commit", path)
+}
+
+// APIRawAtTag uses Git Items because filecontents does not read tags.
+func APIRawAtTag(owner, project, repo, tag, path string) string {
+	return apiRawItem(owner, project, repo, tag, "tag", path)
+}
+
+func apiRawItem(owner, project, repo, version, versionType, path string) string {
+	return fmt.Sprintf("https://%s/%s/%s/_apis/git/repositories/%s/items?path=%s&versionDescriptor.version=%s&versionDescriptor.versionType=%s&download=true&api-version=7.1",
+		DEV_HOST, url.PathEscape(owner), url.PathEscape(project), url.PathEscape(repo), url.QueryEscape(path), url.QueryEscape(version), versionType)
 }
 
 // APIDefaultBranch Azure repo metadata api
@@ -193,6 +216,10 @@ func apiRepoTreeOfCommit(host, owner, project, repo, sha string) string {
 	return apiRepoTree(host, owner, project, repo, sha) + "&versionDescriptor.versionType=commit"
 }
 
+func apiRepoTreeOfTag(host, owner, project, repo, tag string) string {
+	return apiRepoTree(host, owner, project, repo, tag) + "&versionDescriptor.versionType=tag"
+}
+
 func apiRaw(host, owner, project, repo, branch, path string) string {
 	return fmt.Sprintf("https://%s/%s/%s/_apis/sourceProviders/tfsgit/filecontents?&repository=%s&commitOrBranch=%s&path=%s", host, owner, project, repo, url.QueryEscape(branch), url.QueryEscape(path))
 }
@@ -211,6 +238,10 @@ func apiLastCommitsOfBranch(host, owner, project, repo, branch string) string {
 
 func apiCommit(host, owner, project, repo, sha string) string {
 	return apiLastCommitsOfBranch(host, owner, project, repo, sha) + "&searchCriteria.itemVersion.versionType=commit"
+}
+
+func apiCommitOfTag(host, owner, project, repo, tag string) string {
+	return apiLastCommitsOfBranch(host, owner, project, repo, tag) + "&searchCriteria.itemVersion.versionType=tag"
 }
 
 func apiLastCommitsOfPath(host, owner, project, repo, branch, path string) string {
