@@ -260,7 +260,7 @@ func TestRevisionKindReachesTheAPI(t *testing.T) {
 
 func TestInvalidVersionDoesNotFallBackToDefaultBranch(t *testing.T) {
 	const sha = "9300d038ca1be76711aacb2f7ba59b67f4bbddf1"
-	for _, version := range []string{"", "GC", "GC1234", "GC" + sha + "0", "GC" + sha[:39] + "z", "GC%zz", "GBmain&version=GC" + sha} {
+	for _, version := range []string{"", "GT", "GC", "GC1234", "GC" + sha + "0", "GC" + sha[:39] + "z", "GC%zz", "GBmain&version=GC" + sha} {
 		t.Run(version, func(t *testing.T) {
 			_, err := NewAzureParserWithURL(urlA + "?version=" + version)
 			require.Error(t, err)

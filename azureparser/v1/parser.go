@@ -153,7 +153,11 @@ func (az *AzureURL) parseHostHTTP(parsedURL *url.URL) error {
 			az.branch = strings.TrimPrefix(v, "GB")
 		}
 		if strings.HasPrefix(v, "GT") {
-			az.tag = strings.TrimPrefix(v, "GT")
+			tag := strings.TrimPrefix(v, "GT")
+			if tag == "" {
+				return fmt.Errorf("Azure version=GT requires a tag name")
+			}
+			az.tag = tag
 		}
 		if strings.HasPrefix(v, "GC") {
 			sha := strings.TrimPrefix(v, "GC")
