@@ -3,6 +3,7 @@ package v1
 import (
 	"io"
 	"net/http"
+	"net/url"
 	"path"
 	"strings"
 	"testing"
@@ -190,6 +191,7 @@ func TestRevisionKindReachesTheAPI(t *testing.T) {
 	}{
 		{"commit", "?version=GC" + hex40, []string{"items version=" + hex40 + " type=commit", "commits version=" + hex40 + " type=commit"}},
 		{"branch", "?version=GB" + hex40, []string{"items version=" + hex40 + " type=", "commits version=" + hex40 + " type="}},
+		{"tag", "?version=GTv1.0.1", []string{"items version=v1.0.1 type=tag", "commits version=v1.0.1 type=tag"}},
 		{"no revision", "", []string{"branches", "items version=main type=", "commits version=main type="}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -216,6 +218,33 @@ func TestRevisionKindReachesTheAPI(t *testing.T) {
 		assert.Equal(t, []string{"items version=" + hex40 + " type="}, requests)
 	})
 
+	t.Run("branch set after a tag link", func(t *testing.T) {
+		requests = nil
+		az, err := NewAzureParserWithURL(urlA + "?version=GTv1.0.1")
+		require.NoError(t, err)
+		az.SetBranchName("dev")
+		assert.Empty(t, az.GetTag())
+
+		_, err = az.GetTree()
+		require.NoError(t, err)
+		assert.Equal(t, []string{"items version=dev type="}, requests)
+	})
+
+	for _, version := range []string{"GBdev", "GC" + hex40} {
+		t.Run("tag set after a "+version[:2]+" link", func(t *testing.T) {
+			requests = nil
+			az, err := NewAzureParserWithURL(urlA + "?version=" + version)
+			require.NoError(t, err)
+			az.SetTag("v1.0.1")
+
+			_, err = az.GetTree()
+			require.NoError(t, err)
+			_, err = az.GetLatestCommit()
+			require.NoError(t, err)
+			assert.Equal(t, []string{"items version=v1.0.1 type=tag", "commits version=v1.0.1 type=tag"}, requests)
+		})
+	}
+
 	t.Run("invalid reparse keeps both requests pinned", func(t *testing.T) {
 		requests = nil
 		az, err := NewAzureParserWithURL(urlA + "?version=GC" + hex40)
@@ -231,7 +260,7 @@ func TestRevisionKindReachesTheAPI(t *testing.T) {
 
 func TestInvalidVersionDoesNotFallBackToDefaultBranch(t *testing.T) {
 	const sha = "9300d038ca1be76711aacb2f7ba59b67f4bbddf1"
-	for _, version := range []string{"", "GC", "GC1234", "GC" + sha + "0", "GC" + sha[:39] + "z", "GC%zz", "GBmain&version=GC" + sha} {
+	for _, version := range []string{"", "GT", "GC", "GC1234", "GC" + sha + "0", "GC" + sha[:39] + "z", "GC%zz", "GBmain&version=GC" + sha} {
 		t.Run(version, func(t *testing.T) {
 			_, err := NewAzureParserWithURL(urlA + "?version=" + version)
 			require.Error(t, err)
@@ -286,6 +315,44 @@ func TestCommitDownloadsUseTheTreeRevision(t *testing.T) {
 	for _, data := range files {
 		assert.Equal(t, "branch contents", string(data))
 	}
+}
+
+// A branch can have the same name as the tag, so the files must be requested as
+// a tag, like the tree.
+func TestTagDownloadsUseTheTreeRevision(t *testing.T) {
+	const tag = "release/1.0 & up"
+	const file = "/dir/a & b.yaml"
+	transport := http.DefaultTransport
+	t.Cleanup(func() { http.DefaultTransport = transport })
+	http.DefaultTransport = roundTripperFunc(func(r *http.Request) (*http.Response, error) {
+		q := r.URL.Query()
+		body := "default branch contents"
+		if q.Get("versionDescriptor.version") == tag && q.Get("versionDescriptor.versionType") == "tag" {
+			body = `{"value":[{"gitObjectType":"blob","path":"` + file + `"}]}`
+			if q.Has("path") {
+				assert.Equal(t, file, q.Get("path"))
+				body = "tag contents"
+			}
+		} else if !q.Has("commitOrBranch") {
+			body = `{"value":[{"gitObjectType":"blob","path":"/default.yaml","name":"main","isBaseVersion":true}]}`
+		}
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
+	})
+
+	az, err := NewAzureParserWithURL(urlA + "?version=GT" + url.QueryEscape(tag))
+	require.NoError(t, err)
+	check := func(files map[string][]byte, errs map[string]error) {
+		t.Helper()
+		require.Empty(t, errs)
+		require.Len(t, files, 1)
+		for _, data := range files {
+			assert.Equal(t, "tag contents", string(data))
+		}
+	}
+	check(az.DownloadAllFiles())
+	check(az.DownloadFilesWithExtension([]string{"yaml"}))
+	assert.Equal(t, tag, az.GetTag())
+	assert.Empty(t, az.GetBranchName())
 }
 
 func TestParseForgetsThePreviousURL(t *testing.T) {

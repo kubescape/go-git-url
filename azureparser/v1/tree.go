@@ -28,6 +28,14 @@ func (az *AzureURL) GetTree() (*azureapi.Tree, error) {
 		return nil, fmt.Errorf("missing host/owner/project/repo")
 	}
 
+	if az.GetTag() != "" {
+		repoTree, err := az.azureAPI.GetRepoTreeOfTag(az.GetOwnerName(), az.GetProjectName(), az.GetRepoName(), az.GetTag(), az.headers())
+		if err != nil {
+			return repoTree, fmt.Errorf("failed to get repo tree. reason: %s", err.Error())
+		}
+		return repoTree, nil
+	}
+
 	if az.GetBranchName() == "" {
 		if err := az.SetDefaultBranchName(); err != nil {
 			return nil, fmt.Errorf("failed to get default branch. reason: %s", err.Error())

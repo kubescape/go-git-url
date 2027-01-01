@@ -43,3 +43,11 @@ func (az *MockAzureAPI) GetRepoTreeOfCommit(owner, project, repo, sha string, he
 func (az MockAzureAPI) GetCommit(owner, project, repo, sha string, headers *Headers) (*Commit, error) {
 	return az.GetLatestCommit(owner, project, repo, sha, headers)
 }
+
+func (az *MockAzureAPI) GetRepoTreeOfTag(owner, project, repo, tag string, headers *Headers) (*Tree, error) {
+	return az.GetRepoTree(owner, project, repo, tag, headers)
+}
+
+func (az MockAzureAPI) GetCommitOfTag(owner, project, repo, tag string, headers *Headers) (*Commit, error) {
+	return az.GetLatestCommit(owner, project, repo, tag, headers)
+}

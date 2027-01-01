@@ -69,6 +69,7 @@ Downloads use [Git Items](https://learn.microsoft.com/en-us/rest/api/azure/devop
 with an explicit commit type because the `filecontents` endpoint only accepts
 `commitOrBranch`. The returned file and error maps use the download URLs as keys.
 Use `?version=GB<branch>` for a branch, even if its name looks like a commit ID.
+With `?version=GT<tag>` they all request that tag.
 
 ### List files and directories
 ```go

@@ -32,15 +32,18 @@ func (az *AzureURL) DownloadFilesWithExtension(filesExtensions []string) (map[st
 }
 
 func (az *AzureURL) downloadFiles(paths []string) (map[string][]byte, map[string]error) {
-	raw := azureapi.APIRaw
-	if az.isCommit {
+	raw, version := azureapi.APIRaw, az.GetBranchName()
+	switch {
+	case az.GetTag() != "":
+		raw, version = azureapi.APIRawAtTag, az.GetTag()
+	case az.isCommit:
 		raw = azureapi.APIRawAtCommit
 	}
 	headers := az.headers().ToMap()
 	var errs map[string]error
 	files := map[string][]byte{}
 	for _, path := range paths {
-		url := raw(az.GetOwnerName(), az.GetProjectName(), az.GetRepoName(), az.GetBranchName(), path)
+		url := raw(az.GetOwnerName(), az.GetProjectName(), az.GetRepoName(), version, path)
 		file, err := downloadFile(url, headers)
 		if err != nil {
 			if errs == nil {

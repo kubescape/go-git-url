@@ -12,6 +12,13 @@ func (az *AzureURL) GetLatestCommit() (*apis.Commit, error) {
 	if az.GetHostName() == "" || az.GetOwnerName() == "" || az.GetProjectName() == "" || az.GetRepoName() == "" {
 		return nil, fmt.Errorf("missing host/owner/project/repo")
 	}
+	if az.GetTag() != "" {
+		c, err := az.azureAPI.GetCommitOfTag(az.GetOwnerName(), az.GetProjectName(), az.GetRepoName(), az.GetTag(), az.headers())
+		if err != nil {
+			return nil, fmt.Errorf("failed to get latest commit. reason: %s", err.Error())
+		}
+		return azureAPICommitToCommit(c), nil
+	}
 	if az.GetBranchName() == "" {
 		if err := az.SetDefaultBranchName(); err != nil {
 			return nil, fmt.Errorf("failed to get default branch. reason: %s", err.Error())
