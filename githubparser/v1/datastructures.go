@@ -6,12 +6,14 @@ type GitHubURL struct {
 	host   string // default is github
 	owner  string // repo owner
 	repo   string // repo name
-	branch string // empty when the URL names a tag by its full ref
-	tag    string // the tag, only when the URL names it by its full ref
-	ref    string // refs/heads/<branch> or refs/tags/<tag> when the URL names the full ref, otherwise empty
+	branch string // empty for a known tag
+	tag    string // explicit or resolved tag
+	ref    string // refs/heads/<branch> or refs/tags/<tag> when explicit or resolved
 	path   string
 	token  string // github token
 	isFile bool   // is the URL is pointing to a file or not
 
-	gitHubAPI githubapi.IGitHubAPI
+	// Only the namespace supplied by the URL constrains later resolutions.
+	refNamespace string
+	gitHubAPI    githubapi.IGitHubAPI
 }
