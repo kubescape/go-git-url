@@ -16,5 +16,8 @@ type AzureURL struct {
 	// username string
 	// password string
 
-	azureAPI azureapi.IAzureAPI
+	azureAPI interface {
+		azureapi.IAzureAPI
+		DownloadFile(owner, project, repo, revision, path string, isCommit bool, headers *azureapi.Headers) (string, []byte, error)
+	}
 }
