@@ -74,6 +74,9 @@ func (gl *BitBucketURL) Parse(fullURL string) error {
 	if err != nil {
 		return err
 	}
+	if !IsHostBitBucket(parsedURL.Hostname()) {
+		return fmt.Errorf("repository host '%s' not supported", parsedURL.Hostname())
+	}
 
 	index := 0
 
@@ -81,6 +84,8 @@ func (gl *BitBucketURL) Parse(fullURL string) error {
 	if len(splitRepo) < 2 {
 		return fmt.Errorf("expecting <user>/<repo> in url path, received: '%s'", parsedURL.Path)
 	}
+	// clear what an earlier Parse on this parser set
+	gl.branch, gl.path = "", ""
 	gl.owner = splitRepo[index]
 	index++
 	gl.repo = strings.TrimSuffix(splitRepo[index], ".git")

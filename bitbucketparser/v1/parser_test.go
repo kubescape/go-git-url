@@ -112,6 +112,28 @@ func TestNewGitHubParserWithURL(t *testing.T) {
 	}
 }
 
+func TestParseReplacesEarlierURL(t *testing.T) {
+	gl, err := NewBitBucketParserWithURL(urlB)
+	assert.NoError(t, err)
+
+	assert.NoError(t, gl.Parse(urlA))
+	assert.Equal(t, "matthyx", gl.GetOwnerName())
+	assert.Equal(t, "ks-testing-public", gl.GetRepoName())
+	assert.Equal(t, "", gl.GetBranchName())
+	assert.Equal(t, "", gl.GetPath())
+}
+
+func TestParseRejectsOtherHosts(t *testing.T) {
+	gl, err := NewBitBucketParserWithURL(urlB)
+	assert.NoError(t, err)
+
+	assert.EqualError(t, gl.Parse("https://github.com/kubescape/kubescape"), "repository host 'github.com' not supported")
+	assert.Equal(t, "matthyx", gl.GetOwnerName())
+	assert.Equal(t, "ks-testing-public", gl.GetRepoName())
+	assert.Equal(t, "master", gl.GetBranchName())
+	assert.Equal(t, "rules/etcd-encryption-native/raw.rego", gl.GetPath())
+}
+
 func TestIsHostBitBucket(t *testing.T) {
 	tests := []struct {
 		host string
