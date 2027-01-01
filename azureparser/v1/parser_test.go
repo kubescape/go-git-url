@@ -133,6 +133,55 @@ func TestNewAzureParserWithoutProject(t *testing.T) {
 	assert.Error(t, err)
 }
 
+func TestAzureExplicitURLPrecedesOverlappingShorthand(t *testing.T) {
+	for _, tt := range []struct {
+		name, input, project, repo, branch, tag, filePath, canonical string
+	}{
+		{
+			name:    "overlapping explicit form",
+			input:   "https://dev.azure.com/org/_git/_git/repo?path=%2Fsome%2Ffile&version=GBfeature%2Fone",
+			project: "_git", repo: "repo", branch: "feature/one", filePath: "/some/file",
+			canonical: "https://dev.azure.com/org/_git/_git/repo",
+		},
+		{
+			name:    "explicit with extra path",
+			input:   "https://dev.azure.com/org/project/_git/repo/extra?version=GTv1",
+			project: "project", repo: "repo", tag: "v1",
+			canonical: "https://dev.azure.com/org/project/_git/repo",
+		},
+		{
+			name:    "shorthand with query",
+			input:   "https://dev.azure.com/org/_git/repo?path=%2Fdir&version=GBdev",
+			project: "repo", repo: "repo", branch: "dev", filePath: "/dir",
+			canonical: "https://dev.azure.com/org/repo/_git/repo",
+		},
+		{
+			name:    "shorthand with extra path",
+			input:   "https://dev.azure.com/org/_git/repo/extra",
+			project: "repo", repo: "repo",
+			canonical: "https://dev.azure.com/org/repo/_git/repo",
+		},
+		{
+			name:    "three-segment shorthand remains valid",
+			input:   "https://dev.azure.com/org/_git/_git",
+			project: "_git", repo: "_git",
+			canonical: "https://dev.azure.com/org/_git/_git/_git",
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			az, err := NewAzureParserWithURL(tt.input)
+			require.NoError(t, err)
+			assert.Equal(t, "org", az.GetOwnerName())
+			assert.Equal(t, tt.project, az.GetProjectName())
+			assert.Equal(t, tt.repo, az.GetRepoName())
+			assert.Equal(t, tt.branch, az.GetBranchName())
+			assert.Equal(t, tt.tag, az.GetTag())
+			assert.Equal(t, tt.filePath, az.GetPath())
+			assert.Equal(t, tt.canonical, az.GetHttpCloneURL())
+		})
+	}
+}
+
 func TestAzureURLWithSpaces(t *testing.T) {
 	for in, want := range map[string]string{
 		"https://dev.azure.com/dwertent/_git/My%20Project":          "https://dev.azure.com/dwertent/My%20Project/_git/My%20Project",
@@ -162,6 +211,21 @@ func TestNewAzureParserWithCommitURL(t *testing.T) {
 type roundTripperFunc func(*http.Request) (*http.Response, error)
 
 func (f roundTripperFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestAzureOverlappingExplicitURLUsesItsRepositoryInAPI(t *testing.T) {
+	transport := http.DefaultTransport
+	t.Cleanup(func() { http.DefaultTransport = transport })
+	var gotPath string
+	http.DefaultTransport = roundTripperFunc(func(r *http.Request) (*http.Response, error) {
+		gotPath = r.URL.Path
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{"value":[]}`)), Request: r}, nil
+	})
+	az, err := NewAzureParserWithURL("https://dev.azure.com/org/_git/_git/repo?version=GBdev")
+	require.NoError(t, err)
+	_, err = az.GetTree()
+	require.NoError(t, err)
+	assert.Equal(t, "/org/_git/_apis/git/repositories/repo/items", gotPath)
+}
 
 // The kind of the revision in the link must reach the Azure API: a branch can have
 // a name of 40 hexadecimal characters too.
